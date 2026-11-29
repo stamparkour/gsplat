@@ -33,6 +33,12 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
 
     buffer_io[index].quaternion -= buffer_gradient[index].quaternion * l;
     buffer_io[index].scale -= buffer_gradient[index].scale * l;
+    // roundifying
+    float av = buffer_io[index].scale.x + buffer_io[index].scale.y + buffer_io[index].scale.z;
+    av /= 3;
+    float lerp_c = 0.95;
+    buffer_io[index].scale = lerp(float4(av), buffer_io[index].scale, float4(float3(lerp_c),1));
+
     buffer_io[index].mean -= buffer_gradient[index].mean * l;
     buffer_io[index].color.color -= buffer_gradient[index].color.color * l;
 }

@@ -339,6 +339,7 @@ namespace gsplat::vulkan {
 		buffer(size_type size, size_type align = 16) {
 			this->size_v = size;
 			this->raw_size_v = size;
+			if (size == 0) return;
 			VkBufferCreateInfo buffer_info{};
 			buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 			buffer_info.size = (VkDeviceSize)size;
@@ -403,6 +404,7 @@ namespace gsplat::vulkan {
 		}
 
 		stamp::task::coroutine<void> clear() {
+			if (buffer_v == nullptr) co_return;
 			VkCommandBufferAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
 			allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -435,6 +437,8 @@ namespace gsplat::vulkan {
 			co_return;
 		}
 		stamp::task::coroutine<void> resize(size_type new_size) {
+			if (buffer_v == nullptr) co_return;
+
 			// shrink
 			if (new_size <= raw_size_v) {
 				size_v = new_size;
@@ -489,6 +493,8 @@ namespace gsplat::vulkan {
 			co_return;
 		}
 		stamp::task::coroutine<buffer> copy() const {
+			if (buffer_v == nullptr) co_return buffer{};
+
 			buffer b{size_v};
 			// TODO: get queue
 			VkCommandBufferAllocateInfo allocInfo{};
@@ -599,6 +605,9 @@ namespace gsplat::vulkan {
 		virtual bool do_bad() const {
 			return bad_v;
 		}
+		virtual bool do_good() const {
+			return !(bad_v || fail_v || eof_v);
+		}
 		virtual void do_clear() {
 			eof_v = false;
 			fail_v = false;
@@ -695,9 +704,11 @@ namespace gsplat::vulkan {
 			std::size_t size_read = std::min(buffer_size, buffer_v->size() - aligned_pos);
 			std::size_t pos_read = aligned_pos;
 
+			buffer_pos = aligned_pos;
+
 			// send to buffer
 
-			if (is_started && is_write) {
+			if (is_started && is_write && size_write > 0) {
 				is_write = false;
 
 				VkCommandBufferAllocateInfo allocInfo{};
@@ -737,7 +748,7 @@ namespace gsplat::vulkan {
 
 			// recieve from buffer
 
-			{
+			if(size_read > 0) {
 				VkCommandBufferAllocateInfo allocInfo{};
 				allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
 				allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -773,7 +784,6 @@ namespace gsplat::vulkan {
 				vkFreeCommandBuffers(vulkan_context::device(), vulkan_context::command_pool(), 1, &commandBuffer);
 			}
 
-			buffer_pos = aligned_pos;
 			return false; // resumes coroutine.
 		}
 		virtual bool do_await_resume() {
@@ -787,13 +797,13 @@ namespace gsplat::vulkan {
 			// set_gpos(index * sizeof(value_type)); // redundent, both set same pos.
 		}
 		template<typename ValueType>
-		stamp::task::coroutine<ValueType> get_next() {
+		stamp::task::coroutine<ValueType> get_next(bool auto_await = true) {
 			ValueType v;
 			co_await this->get_span((char*)&v, sizeof(ValueType));
 			co_return v;
 		}
 		template<typename ValueType>
-		stamp::task::coroutine<void> set_next(const ValueType& val) {
+		stamp::task::coroutine<void> set_next(const ValueType& val, bool auto_await = true) {
 			co_await this->put_span((char*)&val, sizeof(ValueType));
 		}
 	};
@@ -806,12 +816,26 @@ namespace gsplat::vulkan {
 	inline stamp::task::coroutine<std::vector<T>> buffer::to_vector() {
 		buffer_io_strand strand = co_iostream_strand();
 		std::vector<T> vec{};
-		strand.set_pos<T>(0);
-		while (true) {
-			vec.push_back(co_await strand.get_next<T>());
-			if (!strand) break;
-		}
+		strand.set_gpos(0, stamp::task::co_stream_strand::beg);
+		for (int i = 0;; i++) {
+			T tmp;
+			char* span = (char*)&tmp;
+			int length = sizeof(T);
 
+			while (true) {
+				int d = strand.try_get_span(span, length);
+				if (strand.bad() || strand.fail()) throw std::runtime_error("failed to from_vector");
+				length -= d;
+				span += d;
+				if (length == 0) {
+					if (i == vec.size() - 1) co_await strand; // last element
+					break;
+				}
+				else co_await strand;
+			}
+			vec.push_back(std::move(tmp));
+			if (strand.eof()) break;
+		}
 		co_return vec;
 	}
 	template<typename T>
@@ -819,12 +843,22 @@ namespace gsplat::vulkan {
 		buffer b{vec.size() * sizeof(T), alignof(T)};
 
 		buffer_io_strand strand = b.co_iostream_strand();
-		strand.set_pos<T>(0);
-		int i = 0;
-		while (true) {
-			co_await strand.set_next<T>(vec[i]);
-			++i;
-			if (!strand) break;
+		strand.set_ppos(0, stamp::task::co_stream_strand::beg);
+		for(int i = 0; i < vec.size(); i++) {
+			char* span = (char*) & (vec[i]);
+			int length = sizeof(T);
+
+			while (true) {
+				int d = strand.try_put_span(span, length);
+				if (strand.bad() || strand.fail()) throw std::runtime_error("failed to from_vector");
+				length -= d;
+				span += d;
+				if (length == 0) {
+					if (i == vec.size() - 1) co_await strand; // last element
+					break;
+				}
+				else co_await strand;
+			}
 		}
 		co_return b;
 	}
@@ -849,13 +883,9 @@ namespace gsplat::vulkan {
 		image2d(std::size_t width, std::size_t height, image_storage_t);
 		~image2d();
 		image2d(const image2d&) = delete;
-		image2d(image2d&&) {
-
-		}
+		image2d(image2d&&);
 		image2d& operator =(const image2d&) = delete;
-		image2d& operator =(image2d&&) {
-
-		}
+		image2d& operator =(image2d&&);
 
 		VkImage handle();
 
@@ -863,28 +893,29 @@ namespace gsplat::vulkan {
 
     // Returns the path of the program executable since current working directory
     // may not be the actual path of the executable.
-    inline std::filesystem::path executable_path() {
-        // Cross-compatible code generated with help of claude. Some platforms untested.
-        #ifdef _WIN32
-            #include <windows.h>
-            wchar_t buf[MAX_PATH];
-            DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-            return std::filesystem::path(std::wstring(buf, n));
-        #elif defined(__APPLE__)
-            #include <mach-o/dyld.h>
-            uint32_t size = 0;
-            _NSGetExecutablePath(nullptr, &size);
-            std::string buf(size, '\0');
-            _NSGetExecutablePath(buf.data(), &size);
-            return std::filesystem::canonical(buf.c_str());
-        #else
-            return std::filesystem::canonical("/proc/self/exe");
-        #endif
-    }
+	// TODO: redo this function. cannot include header inside function
+    //inline std::filesystem::path executable_path() {
+    //    // Cross-compatible code generated with help of claude. Some platforms untested.
+    //    #ifdef _WIN32
+    //        #include <windows.h>
+    //        wchar_t buf[MAX_PATH];
+    //        DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+    //        return std::filesystem::path(std::wstring(buf, n));
+    //    #elif defined(__APPLE__)
+    //        #include <mach-o/dyld.h>
+    //        uint32_t size = 0;
+    //        _NSGetExecutablePath(nullptr, &size);
+    //        std::string buf(size, '\0');
+    //        _NSGetExecutablePath(buf.data(), &size);
+    //        return std::filesystem::canonical(buf.c_str());
+    //    #else
+    //        return std::filesystem::canonical("/proc/self/exe");
+    //    #endif
+    //}
 
     struct compute_shader_config {
         std::string file_name;
-        std::string shader_dir = (executable_path().parent_path() / "shaders").string();
+        std::string shader_dir = (std::filesystem::current_path() / "shaders").string(); // executable_path().parent_path() 
         int storage_buffer_count;
     };
 
@@ -903,7 +934,7 @@ namespace gsplat::vulkan {
         compute_shader(const compute_shader_config& _config) {
 			compute_shader_config config = _config;
 			if (config.shader_dir.empty()) {
-				config.shader_dir = (executable_path().parent_path() / "shaders").string();
+				config.shader_dir = (std::filesystem::current_path() / "shaders").string(); // executable_path().parent_path()
 			}
 
             // Create Descriptor Set Layout

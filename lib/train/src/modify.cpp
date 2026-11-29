@@ -46,10 +46,11 @@ void gsplat::train::remove_gaussians(std::vector<gaussian>& gaussians) {
 	std::erase_if(gaussians, [](const gaussian& g) { return g.color.color.a < epsilon_alpha; });
 }
 
-stamp::task::coroutine<void> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng) {
+stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng) {
 	std::vector<gaussian> g = co_await gaussians.to_vector<gaussian>();
 	split_gaussians(g, grad, scene_extent, rng);
 	remove_gaussians(g);
 	if (g.empty()) throw std::runtime_error("modify_gaussians: every gaussian was removed");
 	gaussians = std::move(co_await buffer::from_vector(g));
+	co_return g;
 }

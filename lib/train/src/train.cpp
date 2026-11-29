@@ -9,6 +9,7 @@
 #include <stb_image_write.h>
 #include <algorithm>
 #include <limits>
+#include <fstream>
 #include <random>
 
 using namespace gsplat::train;
@@ -81,10 +82,12 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 	buffer gaussians = std::move(co_await buffer::from_vector(db->gaussian_set()));
 	buffer gradients{gaussians.size()};
 
+	std::cout << "loading images into gpu" << std::endl;
 	// the photos go up once
 	std::vector<buffer> targets;
 	targets.reserve(images.size());
 	for (auto& img : images) {
+		std::cout << "image: " << img.name() << std::endl;
 		targets.push_back(std::move(co_await buffer::from_vector(img.data())));
 	}
 
@@ -131,6 +134,8 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 	std::vector<glm::vec3> centers;
 	for (auto& c : cameras) centers.push_back(glm::vec3(glm::inverse(c.world_to_camera)[3]));
 	buffer sh, sh_grads, base_rgb; // made when the first degree turns on
+
+	std::cout << "starting gaussians: " << db->gaussian_set().size() << std::endl;
 
 	for (int epoch = 0; epoch < ts.epochs; epoch++) {
 		const int sh_deg = sh_degree_at(epoch);
@@ -198,15 +203,15 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			min_loss = epoch_loss;
 			time_since_last_min_loss = 0;
 		}
-		if (time_since_last_min_loss > 2) {
+		if (time_since_last_min_loss > 10) {
 			step_rate *= 0.5;
 			time_since_last_min_loss = 0;
 			std::cout << "learning rate: " << step_rate << std::endl;
 		}
 
-		if (!ts.export_path.empty()) {
+		if (!ts.export_png_path.empty()) {
 			std::vector<glm::vec4> last_render = co_await image_out.to_vector<glm::vec4>();
-			export_png(ts.export_path + "out" + std::to_string(epoch) + ".png", last_render, width, height);
+			export_png(ts.export_png_path + "out" + std::to_string(epoch) + ".png", last_render, width, height);
 		}
 
 		// only in the first half of training, like the paper (densifies until 15k of 30k iterations)
@@ -215,7 +220,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			std::vector<float> grad(n);
 			for (int i = 0; i < n; i++) grad[i] = grad_views[i] > 0 ? grad_sum[i] / grad_views[i] : 0.0f;
 
-			co_await modify_gaussians(gaussians, grad, extent, rng);
+			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng);
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
 			std::cout << "gaussians: " << before << " -> " << n << std::endl;
@@ -226,6 +231,10 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			grad_views.assign(n, 0.0f);
 			// gradients was remade, so the half finished step is dropped
 			images_in_step = 0;
+
+			if (!ts.export_ply_path.empty()) {
+				export_ply(ts.export_png_path + "out" + std::to_string(epoch) + ".ply", tmp_gaussians);
+			}
 		}
 	}
 
@@ -262,4 +271,46 @@ void gsplat::train::export_png(const std::string& out_path, const std::vector<gl
 	if (!stbi_write_png(out_path.c_str(), width, height, 4, vec.data(), width*4)) {
 		throw std::runtime_error("failed to export image");
 	}
+}
+
+void gsplat::train::export_ply(const std::string& out_path, const std::vector<gsplat::data::gaussian>& gaussians) {
+	std::ofstream f_out{out_path};
+
+	f_out << "ply\n"
+		<< "format ascii 1.0\n"
+		<< "element vertex " << gaussians.size() << "\n"
+		<< "property float x\n"
+		<< "property float y\n"
+		<< "property float z\n"
+		<< "property float qw\n"
+		<< "property float qx\n"
+		<< "property float qy\n"
+		<< "property float qz\n"
+		<< "property float sx\n"
+		<< "property float sy\n"
+		<< "property float sz\n"
+		<< "property float a\n"
+		<< "property float r\n"
+		<< "property float g\n"
+		<< "property float b\n"
+		<< "end_header\n";
+
+	for (int i = 0; i < gaussians.size(); i++) {
+		auto& g = gaussians[i];
+		f_out << g.mean.x << " "
+			<< g.mean.y << " "
+			<< g.mean.z << " "
+			<< g.quaternion.w << " "
+			<< g.quaternion.x << " "
+			<< g.quaternion.y << " "
+			<< g.quaternion.z << " "
+			<< g.scale.x << " "
+			<< g.scale.y << " "
+			<< g.scale.z << " "
+			<< g.color.color.a << " "
+			<< g.color.color.r << " "
+			<< g.color.color.g << " "
+			<< g.color.color.b << "\n";
+	}
+	f_out.close();
 }

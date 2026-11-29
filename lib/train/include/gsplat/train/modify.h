@@ -24,7 +24,7 @@ namespace gsplat::train {
 	void remove_gaussians(std::vector<gsplat::data::gaussian>& gaussians);
 
 	// pulls the gaussians off the GPU, splits, removes, and puts them back at the new size
-	stamp::task::coroutine<void> modify_gaussians(gsplat::vulkan::buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng);
+	stamp::task::coroutine<std::vector<gsplat::data::gaussian>> modify_gaussians(gsplat::vulkan::buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng);
 }
 
 #endif // GSPLAT_TRAIN_MODIFY_H

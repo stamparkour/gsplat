@@ -72,14 +72,17 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
         float2 dm = w * mul(g2.covariance_inv, d);
 
         int b = i * RASTER_GRAD_STRIDE;
-        add(b + 0, dc.x);
-        add(b + 1, dc.y);
-        add(b + 2, dc.z);
-        add(b + 3, drho);
-        add(b + 4, dm.x);
-        add(b + 5, dm.y);
-        add(b + 6, -0.5 * w * d.x * d.x);
-        add(b + 7, -0.5 * w * d.x * d.y);
-        add(b + 8, -0.5 * w * d.y * d.y);
+
+        float factor = g2.depth * g2.depth;
+
+        add(b + 0, dc.x * factor);
+        add(b + 1, dc.y * factor);
+        add(b + 2, dc.z * factor);
+        add(b + 3, drho * factor);
+        add(b + 4, dm.x * factor);
+        add(b + 5, dm.y * factor);
+        add(b + 6, -0.5 * w * d.x * d.x * factor);
+        add(b + 7, -0.5 * w * d.x * d.y * factor);
+        add(b + 8, -0.5 * w * d.y * d.y * factor);
     }
 }

@@ -21,7 +21,8 @@ namespace gsplat::train {
 		float near_plane = 0.2f;
 		glm::vec4 background{0, 0, 0, 0};   // rgb, 0..1
 		glm::vec4 intrinsics{0, 0, 0, 0};   // fx, fy, cx, cy in pixels of the loaded images. TODO: cameras.txt, once the database loads it
-		std::string export_path{};
+		std::string export_png_path{};
+		std::string export_ply_path{};
 		int modify_interval = 50;           // epochs between modify_gaussians, 0 turns it off
 		int sh_degree = 0;                  // view dependent color up to this degree (1 to 3), 0 turns it off
 		int sh_interval = 50;               // epochs between degree steps, the first waits for the last modify_gaussians
@@ -43,6 +44,7 @@ namespace gsplat::train {
 
 	// pixels is one rgba per pixel, 0..1
 	void export_png(const std::string& out_path, const std::vector<glm::vec4>& pixels, int width, int height);
+	void export_ply(const std::string& out_path, const std::vector<gsplat::data::gaussian>& gaussians);
 
 	stamp::task::coroutine<void> epoch(gsplat::data::database* db, const train_settings& ts = {});
 }

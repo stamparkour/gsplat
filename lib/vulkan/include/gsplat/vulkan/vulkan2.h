@@ -35,6 +35,7 @@ namespace gsplat::vulkan {
         inline static VkDescriptorPool desc_pool_v;
         inline static VkCommandPool cmd_pool_v;
         inline static stamp::task::co_simple_stack on_destroy_stack;
+        inline static VkDebugUtilsMessengerEXT debug_messanger_v;
 
     public:
         vulkan_context(const vulkan_context_config&);
@@ -63,6 +64,7 @@ namespace gsplat::vulkan {
         std::function<int(const VkPhysicalDeviceMemoryProperties&)> mem_props_scorer;
     };
 
+    VkDebugUtilsMessengerEXT create_debug_messanger(VkInstance instance);
     VkInstance create_instance(const VkApplicationInfo&, std::vector<const char*> layers, std::vector<const char*> exts, VkInstanceCreateFlags);
     VkPhysicalDevice create_physical_device(VkInstance instance, const device_criteria& criteria);
     uint32_t find_queue_family_index(VkPhysicalDevice device, VkQueueFlags required_queues);

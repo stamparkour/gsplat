@@ -2,19 +2,11 @@ include(FetchContent)
 
 #source files
 set(PROJECT_SOURCES
-	"src/vulkan.cpp"
-	"src/vulkan_context.cpp"
 	"src/vulkan2.cpp"
 )
 set(PROJECT_HEADERS
 	"include/gsplat/vulkan.h"
 	"include/gsplat/vulkan/config.h"
-	"include/gsplat/vulkan/vulkan_context.h"
-	
-	
-	"include/gsplat/vulkan/image.h"
-	"include/gsplat/vulkan/vulkan_include.h"
-	"include/gsplat/vulkan/device.h"
 
 	"include/gsplat/vulkan/vulkan2.h"
 	"include/gsplat/vulkan/memory.h"

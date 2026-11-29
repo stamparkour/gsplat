@@ -1,12 +1,14 @@
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 #include <gsplat/vulkan/vulkan2.h>
+#include <gsplat/vulkan/vulkan_include.h>
 #include <stdexcept>
 #include <string>
 #include <cstring>
 #include <cstdint>
 #include <iostream>
 #include <vector>
+#include <stamp/core/assert.h>
 #include <functional>
 
 using namespace gsplat::vulkan;
@@ -27,9 +29,10 @@ vulkan_context::vulkan_context(const vulkan_context_config& config) {
         .apiVersion = VK_API_VERSION_1_1
     };
     // Define required layers
-    std::vector<const char*> layers = {
-        "VK_LAYER_KHRONOS_validation"
-    };
+    std::vector<const char*> layers = {};
+    if (stamp::core::is_debug_v) {
+        layers.push_back("VK_LAYER_KHRONOS_validation");
+    }
     // Define required extensions
     std::vector<const char*> exts = {
         VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
@@ -40,6 +43,10 @@ vulkan_context::vulkan_context(const vulkan_context_config& config) {
     // Append glfw extensions
     exts.insert(exts.end(), glfw_exts.begin(), glfw_exts.end());
     instance_v = create_instance(app_info, layers, exts, VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR);
+
+    if (stamp::core::is_debug_v) {
+        debug_messanger_v = create_debug_messanger(instance());
+    }
 
     device_criteria criteria{};
     phys_dev_v = create_physical_device(instance(), criteria);
@@ -152,6 +159,10 @@ vulkan_context::~vulkan_context() {
         vkDestroyCommandPool(device(), command_pool(), nullptr);
         cmd_pool_v = VK_NULL_HANDLE;
     }
+    if (debug_messanger_v) {
+        vkDestroyDebugUtilsMessengerEXT(instance(), debug_messanger_v, nullptr);
+        debug_messanger_v = VK_NULL_HANDLE;
+    }
     if (descriptor_pool()) {
         vkDestroyDescriptorPool(device(), descriptor_pool(), nullptr);
         desc_pool_v = VK_NULL_HANDLE;
@@ -205,6 +216,7 @@ VkCommandPool vulkan_context::command_pool() {
     return uninit_check<VkCommandPool>(cmd_pool_v);
 }
 
+
 VkInstance gsplat::vulkan::create_instance(
     const VkApplicationInfo& app_info,
     std::vector<const char*> layers,
@@ -245,7 +257,38 @@ VkInstance gsplat::vulkan::create_instance(
     ) {
         throw std::runtime_error("Failed to create the Vulkan Instance. Vk Code: " + std::to_string(r));
     }
+
     return instance;
+}
+
+
+static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
+    VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+    VkDebugUtilsMessageTypeFlagsEXT messageType,
+    const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
+    void* pUserData) {
+
+    std::cerr << "validation layer: " << pCallbackData->pMessage << std::endl;
+
+    STAMP_BREAKPOINT();
+
+    return VK_FALSE;
+}
+
+VkDebugUtilsMessengerEXT gsplat::vulkan::create_debug_messanger(VkInstance instance) {
+    VkDebugUtilsMessengerEXT debugMessanger;
+
+    VkDebugUtilsMessengerCreateInfoEXT createInfo{};
+    createInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+    createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+    createInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    createInfo.pfnUserCallback = debugCallback;
+    createInfo.pUserData = nullptr; // Optional
+
+    if (VkResult r = vkCreateDebugUtilsMessengerEXT(instance, &createInfo, nullptr, &debugMessanger); r != VK_SUCCESS) {
+        throw std::runtime_error("failed to set up debug messenger!");
+    }
+    return debugMessanger;
 }
 
 // Determines best device based on discrete card req, queue types req, and 
