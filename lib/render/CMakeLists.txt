@@ -2,11 +2,11 @@ include(FetchContent)
 
 #source files
 set(PROJECT_SOURCES
-	"src/render.cpp"
+	"src/viewer.cpp"
 )
 set(PROJECT_HEADERS
 	"include/gsplat/render.h"
-	"include/gsplat/render/entry.h"
+	"include/gsplat/render/viewer.h"
 )
 
 # add the library
@@ -29,4 +29,4 @@ include(vulkan)
 target_link_libraries(gsplat_render PUBLIC Vulkan::Vulkan)
 
 include(imgui)
-target_link_libraries(gsplat_render PUBLIC imgui)
+target_link_libraries(gsplat_render PUBLIC imgui_glfw_vulkan)
