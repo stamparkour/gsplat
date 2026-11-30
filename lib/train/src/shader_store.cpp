@@ -127,28 +127,42 @@ stamp::task::coroutine<void> shader_store::project_backwards(
 }
 
 stamp::task::coroutine<void> shader_store::sort_gaussians(const buffer& gaussians_2d, buffer& sorted_index) {
-
+	// must match settings_t in the shader
 	struct settings_t {
-		int odd_even_state;
+		int block_height;
+		int is_flip;
 		int buffer_size;
 	};
 
 	int n = (int)(sorted_index.size() / sizeof(int));
 
-	// one settings buffer per kind of pass, so nothing gets rewritten between passes
-	buffer even = std::move(co_await buffer::from_vector(std::vector{settings_t{0, n}}));
-	buffer odd = std::move(co_await buffer::from_vector(std::vector{settings_t{1, n}}));
+	// n rounded up to a power of two
+	int p = 1;
+	while (p < n) p *= 2;
+
+	// one settings buffer per kind of pass, so nothing gets rewritten between passes.
+	// level k holds block height 2^(k+1).
+	std::vector<buffer> flip;
+	std::vector<buffer> disperse;
+	for (int height = 2; height <= p; height *= 2) {
+		flip.push_back(std::move(co_await buffer::from_vector(std::vector{settings_t{height, 1, n}})));
+		disperse.push_back(std::move(co_await buffer::from_vector(std::vector{settings_t{height, 0, n}})));
+	}
 
 	sort_gaussians_sp.bind(0, gaussians_2d);
 	sort_gaussians_sp.bind(1, sorted_index);
 
-	// odd-even transition sort, GPU Gems 2 chapter 46.2. passes alternate between
-	// even pairs (0,1) (2,3) ... and odd pairs (1,2) (3,4) ..., so no two threads
-	// touch the same element. an element moves at most one slot per pass, so
-	// after n passes everything is in place.
-	for (int pass = 0; pass < n; pass++) {
-		sort_gaussians_sp.bind(2, pass % 2 == 0 ? even : odd);
-		sort_gaussians_sp.invoke(groups(n / 2), 1, 1);
+	// bitonic merge sort. each level merges pairs of sorted blocks: one flip pass
+	// compares mirrored elements, then disperse passes halve the stride down to 1.
+	// within a pass no two threads touch the same element.
+	for (int level = 0; level < (int)flip.size(); level++) {
+		sort_gaussians_sp.bind(2, flip[level]);
+		sort_gaussians_sp.invoke(groups(p / 2), 1, 1);
+
+		for (int k = level - 1; k >= 0; k--) {
+			sort_gaussians_sp.bind(2, disperse[k]);
+			sort_gaussians_sp.invoke(groups(p / 2), 1, 1);
+		}
 	}
 }
 

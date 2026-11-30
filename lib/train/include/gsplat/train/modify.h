@@ -13,7 +13,7 @@ namespace gsplat::vulkan {
 
 // adaptive density control, section 5.2 of the 3DGS paper (Kerbl et al. 2023)
 namespace gsplat::train {
-	constexpr float tau_pos = 0.0002f;      // view space gradient above this gets cloned or split
+	constexpr float tau_pos = 0.003f;      // view space gradient above this gets cloned or split
 	constexpr float epsilon_alpha = 0.005f; // alpha below this gets removed
 	constexpr float percent_dense = 0.01f;  // clone at or below this times the scene extent, split above
 	constexpr float phi = 1.6f;             // split children get scale / phi
@@ -24,7 +24,7 @@ namespace gsplat::train {
 	void remove_gaussians(std::vector<gsplat::data::gaussian>& gaussians);
 
 	// pulls the gaussians off the GPU, splits, removes, and puts them back at the new size
-	stamp::task::coroutine<std::vector<gsplat::data::gaussian>> modify_gaussians(gsplat::vulkan::buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng);
+	stamp::task::coroutine<std::vector<gsplat::data::gaussian>> modify_gaussians(gsplat::vulkan::buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng, bool reset_alpha);
 }
 
 #endif // GSPLAT_TRAIN_MODIFY_H

@@ -36,7 +36,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     // roundifying
     float av = buffer_io[index].scale.x + buffer_io[index].scale.y + buffer_io[index].scale.z;
     av /= 3;
-    float lerp_c = 0.95;
+    float lerp_c = 0.98;
     buffer_io[index].scale = lerp(float4(av), buffer_io[index].scale, float4(float3(lerp_c),1));
 
     buffer_io[index].mean -= buffer_gradient[index].mean * l;

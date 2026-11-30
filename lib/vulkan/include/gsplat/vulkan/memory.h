@@ -556,7 +556,7 @@ namespace gsplat::vulkan {
 		VkBuffer raw_buffer_v = nullptr;
 		char* map_buffer_v = nullptr;
 		std::size_t buffer_pos = 0;
-		std::size_t buffer_size = 512;
+		std::size_t buffer_size = 4096;
 	public:
 		buffer_io_strand(buffer* target) {
 			buffer_v = target;

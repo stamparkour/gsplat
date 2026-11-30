@@ -150,6 +150,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 
 		float epoch_loss = 0;
 		for (int k = 0; k < (int)images.size(); k++) {
+
 			camera& cam = cameras[k];
 			if (images_in_step == 0) {
 				co_await gradients.clear();
@@ -165,8 +166,26 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			co_await shaders->loss_l1(width, height, image_out, targets[k], dL_dC, loss_per_pixel);
 			{
 				// each pixel's share is already divided by 3 x pixels, so the sum is the mean
-				std::vector<float> l = co_await loss_per_pixel.to_vector<float>();
-				epoch_loss += std::accumulate(l.begin(), l.end(), 0.0f);
+				auto strand = loss_per_pixel.co_iostream_strand();
+
+				strand.set_gpos(0, stamp::task::co_stream_strand::beg);
+
+				while (true) {
+					float tmp;
+					char* buf = (char*)&tmp;
+					int length = sizeof(float);
+
+					while (true) {
+						int d = strand.try_get_span(buf, length);
+						// TODO: test for strand.bad or fail
+						buf += d;
+						length -= d;
+						if (length == 0) break;
+						else co_await strand;
+					}
+					epoch_loss += tmp;
+					if (strand.eof()) break;
+				}
 			}
 
 			// backward. raster_grads are 2D and belong to this image's camera, so
@@ -216,11 +235,14 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 
 		// only in the first half of training, like the paper (densifies until 15k of 30k iterations)
 		if (modify_on && (epoch + 1) % ts.modify_interval == 0 && epoch + 1 <= ts.epochs / 2) {
+			min_loss = std::numeric_limits<float>::infinity();
 			if (sh_deg > 0) throw std::runtime_error("train: modify_gaussians ran after spherical harmonics started");
 			std::vector<float> grad(n);
-			for (int i = 0; i < n; i++) grad[i] = grad_views[i] > 0 ? grad_sum[i] / grad_views[i] : 0.0f;
+			float av_grad = 0;
+			for (int i = 0; i < n; i++) av_grad += grad[i] = grad_views[i] > 0 ? grad_sum[i] / grad_views[i] : 0.0f;
+			av_grad /= n;
 
-			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng);
+			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng, (epoch % 5) == 0);
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
 			std::cout << "gaussians: " << before << " -> " << n << std::endl;
