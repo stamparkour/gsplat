@@ -58,14 +58,14 @@ stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modif
 	if (g.empty()) throw std::runtime_error("modify_gaussians: every gaussian was removed");
 
 	gaussians.clear(); // clear to reduce memory usage
-	auto tmp_g = co_await buffer::from_vector(g);
+	auto tmp_g = std::move(co_await buffer::from_vector(g));
 	if (!gaussians.empty()) {
 		gaussians = std::move(tmp_g);
 	}
 	else {
 		// undo resizing to prevent memory error.
 		g.resize(gaussians.size() / sizeof(gaussian));
-		tmp_g = co_await buffer::from_vector(g);
+		tmp_g = std::move(co_await buffer::from_vector(g));
 		gaussians = std::move(tmp_g);
 	}
 	co_return g;
