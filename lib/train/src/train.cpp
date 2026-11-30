@@ -242,7 +242,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			for (int i = 0; i < n; i++) av_grad += grad[i] = grad_views[i] > 0 ? grad_sum[i] / grad_views[i] : 0.0f;
 			av_grad /= n;
 
-			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng, (epoch % 5) == 0);
+			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng, epoch);
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
 			std::cout << "gaussians: " << before << " -> " << n << std::endl;

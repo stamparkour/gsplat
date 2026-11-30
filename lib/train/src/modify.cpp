@@ -46,11 +46,11 @@ void gsplat::train::remove_gaussians(std::vector<gaussian>& gaussians) {
 	std::erase_if(gaussians, [](const gaussian& g) { return g.color.color.a < epsilon_alpha; });
 }
 
-stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng, bool reset_alpha) {
+stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng, int epoch) {
 	std::vector<gaussian> g = co_await gaussians.to_vector<gaussian>();
 	split_gaussians(g, grad, scene_extent, rng);
 	remove_gaussians(g);
-	if (reset_alpha) {
+	if ((epoch % epochs_per_alpha_reset) == 0) {
 		for (int i = 0; i < g.size(); i++) {
 			g[i].color.color.a = 0.01;
 		}
