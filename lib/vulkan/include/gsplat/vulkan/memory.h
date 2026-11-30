@@ -305,6 +305,7 @@ namespace gsplat::vulkan {
 
 			} while (v != allocators_v.end());
 
+			STAMP_BREAKPOINT();
 			return nullptr;
 		}
 		void free(gptr_t ptr) {
@@ -354,6 +355,16 @@ namespace gsplat::vulkan {
 			vkGetBufferMemoryRequirements(vulkan_context::device(), this->buffer_v, &prop);
 			std::size_t alignment = std::lcm((std::size_t)prop.alignment, 16);
 			raw_data_v = alloc_gpu_mem(size, alignment, memory_type::any, prop.memoryTypeBits);
+
+			if (raw_data_v == nullptr) {
+				size_v = 0;
+				raw_size_v = 0;
+				if (buffer_v) {
+					vkDestroyBuffer(vulkan_context::device(), buffer_v, nullptr);
+					buffer_v = nullptr;
+				}
+				return;
+			}
 
 			vkBindBufferMemory(vulkan_context::device(), buffer_v, raw_data_v.memory(), raw_data_v.offset());
 		}
