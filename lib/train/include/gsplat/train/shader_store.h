@@ -33,6 +33,7 @@ namespace gsplat::train {
 		gsplat::vulkan::compute_shader sh_forward_sp;
 		gsplat::vulkan::compute_shader sh_backward_sp;
 		gsplat::vulkan::compute_shader sh_apply_sp;
+		gsplat::vulkan::compute_shader reset_alpha_sp;
 	public:
 		explicit shader_store(const std::string& shader_dir);
 
@@ -137,6 +138,7 @@ namespace gsplat::train {
 			gsplat::vulkan::buffer& gradients);
 		// sh -= learning_rate * sh_grads
 		stamp::task::coroutine<void> sh_apply(float learning_rate, gsplat::vulkan::buffer& sh, const gsplat::vulkan::buffer& sh_grads);
+		stamp::task::coroutine<void> reset_alpha(gsplat::vulkan::buffer& gaussians, float target = 0.01);
 	};
 }
 

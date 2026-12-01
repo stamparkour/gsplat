@@ -30,6 +30,7 @@ shader_store::shader_store(const std::string& shader_dir) :
 	sort_gaussians_sp{compute_shader_config{.file_name = "sort_gaussians.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 3}},
 	sh_forward_sp{compute_shader_config{.file_name = "sh_forward.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 4}},
 	sh_backward_sp{compute_shader_config{.file_name = "sh_backward.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 7}},
+	reset_alpha_sp{compute_shader_config{.file_name = "reset_alpha.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 2}},
 	sh_apply_sp{compute_shader_config{.file_name = "sh_apply.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 3}} {
 }
 
@@ -283,4 +284,18 @@ stamp::task::coroutine<void> shader_store::sh_apply(float learning_rate, buffer&
 	sh_apply_sp.bind(1, sh_grads);
 	sh_apply_sp.bind(2, settings);
 	sh_apply_sp.invoke(groups(count), 1, 1);
+}
+stamp::task::coroutine<void> shader_store::reset_alpha(gsplat::vulkan::buffer& gaussians, float target) {
+	int n = gaussian_count(gaussians);
+
+	struct settings_t {
+		int gaussian_count;
+		float target;
+	};
+
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{n, target}}));
+
+	reset_alpha_sp.bind(0, gaussians);
+	reset_alpha_sp.bind(1, settings);
+	reset_alpha_sp.invoke(groups(n), 1, 1);
 }

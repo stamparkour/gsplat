@@ -14,8 +14,8 @@ static const float T_MIN = 1e-4;
 static const float DILATION = 0.3;
 
 // Raster backward's per-gaussian sums, 9 floats each:
-// dL/dcolor (3), dL/dopacity (1), dL/dmean2d (2), dL/dconic xx, xy, yy (3)
-static const int RASTER_GRAD_STRIDE = 9;
+// dL/dcolor (3), dL/dopacity (1), dL/dmean2d (2), dL/dconic xx, xy, yy (3), factor
+static const int RASTER_GRAD_STRIDE = 10;
 
 struct camera_t {
     float4x4 world_to_camera; // same matrix as project_gaussians' camera_transform

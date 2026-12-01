@@ -73,7 +73,8 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
 
         int b = i * RASTER_GRAD_STRIDE;
 
-        float factor = 1; // g2.depth * g2.depth;
+        float factor = pow(g2.depth,2);
+        if(factor < 1) factor = 1;
 
         add(b + 0, dc.x * factor);
         add(b + 1, dc.y * factor);
@@ -84,5 +85,6 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
         add(b + 6, -0.5 * w * d.x * d.x * factor);
         add(b + 7, -0.5 * w * d.x * d.y * factor);
         add(b + 8, -0.5 * w * d.y * d.y * factor);
+        add(b + 9, pow(g2.depth,3));
     }
 }

@@ -24,7 +24,7 @@ static stamp::task::coroutine<void> make_gaussian_buffers(int n, buffer& gaussia
 	std::vector<int> index(n);
 	std::iota(index.begin(), index.end(), 0);
 	sorted_index = std::move(co_await buffer::from_vector(index));
-	raster_grads = buffer{n * 9 * sizeof(float)}; // RASTER_GRAD_STRIDE in splat_math.h
+	raster_grads = buffer{n * 10 * sizeof(float)}; // RASTER_GRAD_STRIDE in splat_math.h
 }
 
 // the paper's scene size: 1.1 times the farthest camera from the cameras' average position
@@ -188,6 +188,8 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				}
 			}
 
+			
+
 			// backward. raster_grads are 2D and belong to this image's camera, so
 			// they start from zero every image. gradients are 3D and keep adding up.
 			co_await raster_grads.clear();
@@ -201,10 +203,10 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				// raster_grads is cleared every image, so this is one bulk read per image
 				std::vector<float> rg = co_await raster_grads.to_vector<float>();
 				for (int i = 0; i < n; i++) {
-					float g = glm::length(glm::vec2(rg[i * 9 + 4] * 0.5f * width, rg[i * 9 + 5] * 0.5f * height));
+					float g = glm::length(glm::vec2(rg[i * 10 + 4] * 0.5f * width, rg[i * 10 + 5] * 0.5f * height));
 					if (g > 0) {
-						grad_sum[i] += g;
-						grad_views[i]++;
+						grad_sum[i] += g / (rg[i * 10 + 9] > 0 ? rg[i * 10 + 9] : 1);
+						grad_views[i] += 1;
 					}
 				}
 			}
@@ -214,6 +216,12 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				if (sh_deg > 0) co_await shaders->sh_apply(step_rate * ts.sh_rate_scale, sh, sh_grads);
 				images_in_step = 0;
 			}
+
+
+			if (!ts.export_png_path.empty()) {
+				std::vector<glm::vec4> last_render = co_await image_out.to_vector<glm::vec4>();
+				export_png(ts.export_png_path + "out" + std::to_string(epoch) + " " + images[k].name() + ".png", last_render, width, height);
+			}
 		}
 		record_epoch_loss(epoch, epoch_loss / images.size());
 
@@ -222,16 +230,12 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			min_loss = epoch_loss;
 			time_since_last_min_loss = 0;
 		}
-		if (time_since_last_min_loss > 10) {
+		if (time_since_last_min_loss > 30) {
 			step_rate *= 0.5;
 			time_since_last_min_loss = 0;
 			std::cout << "learning rate: " << step_rate << std::endl;
 		}
 
-		if (!ts.export_png_path.empty()) {
-			std::vector<glm::vec4> last_render = co_await image_out.to_vector<glm::vec4>();
-			export_png(ts.export_png_path + "out" + std::to_string(epoch) + ".png", last_render, width, height);
-		}
 
 		// only in the first half of training, like the paper (densifies until 15k of 30k iterations)
 		if (modify_on && (epoch + 1) % ts.modify_interval == 0 && epoch + 1 <= ts.epochs / 2) {
@@ -241,13 +245,15 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			float av_grad = 0;
 			for (int i = 0; i < n; i++) av_grad += grad[i] = grad_views[i] > 0 ? grad_sum[i] / grad_views[i] : 0.0f;
 			av_grad /= n;
+			std::cout << "av grad: " << av_grad << std::endl;
 
-			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng, epoch / ts.modify_interval);
+			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng);
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
 			std::cout << "gaussians: " << before << " -> " << n << std::endl;
 
 			gradients = buffer{gaussians.size()};
+
 			co_await make_gaussian_buffers(n, gaussians_2d, sorted_index, raster_grads);
 			grad_sum.assign(n, 0.0f);
 			grad_views.assign(n, 0.0f);
@@ -258,6 +264,9 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				export_ply(ts.export_png_path + "out" + std::to_string(epoch) + ".ply", tmp_gaussians);
 			}
 		}
+		//else if ((epoch + 1) % 45 == 0) {
+		//	co_await shaders->reset_alpha(gaussians, 0.01);
+		//}
 	}
 
 	db->gaussian_set() = co_await gaussians.to_vector<gaussian>();

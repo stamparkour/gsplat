@@ -43,7 +43,7 @@ coroutine<void> co_main(int argc, char** argv) {
 	co_await gsplat::train::train(&shaders, &db, gsplat::train::train_settings{
 		.epochs = 300,
 		.images_per_step = 5,            // images whose gradients add up before one apply_gradient
-		.learning_rate = 5.0f,         // plain SGD, so this depends on the scene
+		.learning_rate = 4.0f,         // plain SGD, so this depends on the scene
 		.near_plane = 0.2f,
 		.background{1, 1, 1, 1},   // rgb, 0..1
 		.intrinsics = intrinsics,   // fx, fy, cx, cy in pixels of the loaded images. TODO: cameras.txt, once the database loads it

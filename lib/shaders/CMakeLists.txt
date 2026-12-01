@@ -9,6 +9,7 @@ set(GLSL_SOURCES
 )
 set(SLANG_COMPUTE_SOURCES
     "src/my_shader.slang"
+    "src/reset_alpha.slang"
     "src/calc_covariance.slang"
     "src/apply_gradient.slang"
     "src/sort_gaussians.slang"

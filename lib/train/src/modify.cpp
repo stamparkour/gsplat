@@ -21,11 +21,6 @@ void gsplat::train::split_gaussians(std::vector<gaussian>& gaussians, std::span<
 		if (grad[i] < tau_pos) {
 			out.push_back(g);
 		}
-		else if (std::max({s.x, s.y, s.z}) <= percent_dense * scene_extent) {
-			// small: clone. the paper's code leaves the copy in place and training pulls them apart
-			out.push_back(g);
-			out.push_back(g);
-		}
 		else {
 			// big: two children drawn from the parent's own gaussian, smaller by phi
 			glm::vec4 q = g.quaternion; // x, y, z, w like the shaders
@@ -34,7 +29,7 @@ void gsplat::train::split_gaussians(std::vector<gaussian>& gaussians, std::span<
 				gaussian child = g;
 				glm::vec3 z{normal(rng), normal(rng), normal(rng)}; // braces keep the draws in order
 				child.mean += glm::vec4(R * (s * z), 0.0f);
-				child.scale /= phi;
+				if(std::max({s.x, s.y, s.z}) <= percent_dense * scene_extent) child.scale /= phi;
 				out.push_back(child);
 			}
 		}
@@ -46,15 +41,10 @@ void gsplat::train::remove_gaussians(std::vector<gaussian>& gaussians) {
 	std::erase_if(gaussians, [](const gaussian& g) { return g.color.color.a < epsilon_alpha; });
 }
 
-stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng, int epoch) {
+stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng) {
 	std::vector<gaussian> g = co_await gaussians.to_vector<gaussian>();
 	split_gaussians(g, grad, scene_extent, rng);
 	remove_gaussians(g);
-	if ((epoch % epochs_per_alpha_reset) == 0) {
-		for (int i = 0; i < g.size(); i++) {
-			g[i].color.color.a = 0.01;
-		}
-	}
 	if (g.empty()) throw std::runtime_error("modify_gaussians: every gaussian was removed");
 
 	gaussians.clear(); // clear to reduce memory usage

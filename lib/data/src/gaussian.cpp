@@ -13,6 +13,10 @@ static float default_opacity = 0.1;
 std::vector<gaussian> gsplat::data::gaussian_colmap_txt(const std::string& path_colmap_points3d_txt) {
 	std::vector<gaussian> o{};
 
+	std::random_device rd;
+	std::mt19937 gen(rd());
+	std::normal_distribution<float> dist{0,1};
+
 	std::ifstream file{path_colmap_points3d_txt};
 	if (!file) throw std::runtime_error("failed to open colmap points3d file");
 
@@ -37,7 +41,8 @@ std::vector<gaussian> gsplat::data::gaussian_colmap_txt(const std::string& path_
 		float g = std::stof(words[5]) / 255;
 		float b = std::stof(words[6]) / 255;
 		gaus.mean = {px,py,pz,0};
-		gaus.quaternion = {0, 0, 0, 1};
+		gaus.quaternion = {dist(gen), dist(gen), dist(gen), 1};
+		gaus.quaternion = glm::normalize(gaus.quaternion);
 		gaus.scale = {default_scale, default_scale, default_scale, 0};
 		gaus.color.color = {r,g,b, default_opacity};
 
