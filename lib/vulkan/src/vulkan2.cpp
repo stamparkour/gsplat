@@ -84,6 +84,12 @@ vulkan_context::vulkan_context(const vulkan_context_config& config) {
     vec_contains_vec<VkExtensionProperties,const char*>(avail_dev_exts, dev_exts, ext_cmp, [](const char* v) {
         throw std::runtime_error("Could not find required Vulkan device extension: " + std::string{v});
     });
+    // the spec requires enabling portability_subset wherever it's offered (MoltenVK on macOS)
+    for (const auto& e : avail_dev_exts) {
+        if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0) {
+            dev_exts.push_back("VK_KHR_portability_subset");
+        }
+    }
     VkPhysicalDeviceFeatures dev_features;
     vkGetPhysicalDeviceFeatures(physical_device(), &dev_features);
     VkDeviceCreateInfo dev_ci = {

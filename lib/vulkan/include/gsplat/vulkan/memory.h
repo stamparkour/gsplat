@@ -17,6 +17,7 @@
 #include <cstdint> 
 #include <iostream>
 #include <list> 
+#include <cstring>
 
 // uses cpp coroutine/awaiters
 
@@ -79,7 +80,7 @@ namespace gsplat::vulkan {
 		// largest to smallest
 		for (int i = mem_properties.memoryTypeCount - 1; i >= 0; i--) {
 			int index = sorted_indices[i].second;
-			if ((type_bitmask == 0 || type_bitmask & (1 << i)) && memory_type_test_bitmask(type, mem_properties.memoryTypes[index].propertyFlags)) {
+			if ((type_bitmask == 0 || type_bitmask & (1u << index)) && memory_type_test_bitmask(type, mem_properties.memoryTypes[index].propertyFlags)) {
 				return index;
 			}
 		}
@@ -295,18 +296,24 @@ namespace gsplat::vulkan {
 		}
 		gptr_t alloc(std::size_t size, std::size_t align, memory_type_t type, uint32_t type_bitmask) {
 			iterator v = allocators_v.begin();
-			do {
-				v = query_allocator(v, type_bitmask, type, 0); // change 0 to something to allocate when full.
-				if (v == allocators_v.end()) return nullptr;
+			while (true) {
+				v = query_allocator(v, type_bitmask, type, 0);
+				if (v == allocators_v.end()) break;
 
 				auto p = gptr_t{v->alloc(size, align)};
 				if (p) return p;
-				else ++v;
+				++v;
+			}
 
-			} while (v != allocators_v.end());
-
-			STAMP_BREAKPOINT();
-			return nullptr;
+			// every pool this buffer can live in is full (or none exists yet), so add one
+			int index = get_memory_type_index(type_bitmask, type);
+			if (index == -1) {
+				throw std::runtime_error("failed to obtain a memory allocator");
+			}
+			std::size_t pool_size = std::max<std::size_t>(0x4000000, size + align); // 64 MB or the buffer, whichever is bigger
+			allocators_v.emplace_back(index, pool_size);
+			std::cout << "allocated memory resource: " << type << ", type index:" << index << ", size: " << pool_size << std::endl;
+			return gptr_t{allocators_v.back().alloc(size, align)};
 		}
 		void free(gptr_t ptr) {
 			stamp::core::s_assert(ptr != nullptr);
@@ -354,7 +361,7 @@ namespace gsplat::vulkan {
 			VkMemoryRequirements prop;
 			vkGetBufferMemoryRequirements(vulkan_context::device(), this->buffer_v, &prop);
 			std::size_t alignment = std::lcm((std::size_t)prop.alignment, 16);
-			raw_data_v = alloc_gpu_mem(size, alignment, memory_type::any, prop.memoryTypeBits);
+			raw_data_v = alloc_gpu_mem(prop.size, alignment, memory_type::any, prop.memoryTypeBits);
 
 			if (raw_data_v == nullptr) {
 				size_v = 0;
@@ -389,6 +396,9 @@ namespace gsplat::vulkan {
 		}
 		buffer& operator =(const buffer&) = delete;
 		buffer& operator =(buffer&& other) {
+			if (this == &other) return *this;
+			if (buffer_v) vkDestroyBuffer(vulkan_context::device(), buffer_v, nullptr);
+			if (raw_data_v) free_gpu_mem(raw_data_v);
 			buffer_v = other.buffer_v;
 			other.buffer_v = nullptr;
 			raw_data_v = other.raw_data_v;
@@ -823,53 +833,83 @@ namespace gsplat::vulkan {
 		return {this};
 	}
 
+	// host visible memory the size of a whole transfer. to_vector and from_vector
+	// go through one of these so a transfer is one copy on the queue instead of
+	// one queue round trip per 4 KB chunk.
+	struct staging_buffer {
+		VkBuffer handle = VK_NULL_HANDLE;
+		gptr_t mem = nullptr;
+		explicit staging_buffer(std::size_t size) {
+			VkBufferCreateInfo info{};
+			info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			info.size = (VkDeviceSize)size;
+			info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+			info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			if (vkCreateBuffer(vulkan_context::device(), &info, nullptr, &handle) != VK_SUCCESS) {
+				throw std::runtime_error("create staging buffer failed");
+			}
+			VkMemoryRequirements prop;
+			vkGetBufferMemoryRequirements(vulkan_context::device(), handle, &prop);
+			mem = alloc_gpu_mem(prop.size, std::lcm((std::size_t)prop.alignment, 16), memory_type::host_visible, prop.memoryTypeBits);
+			if (!mem || !mem.map_ptr()) throw std::runtime_error("staging buffer: no host visible memory");
+			vkBindBufferMemory(vulkan_context::device(), handle, mem.memory(), mem.offset());
+		}
+		staging_buffer(const staging_buffer&) = delete;
+		staging_buffer& operator =(const staging_buffer&) = delete;
+		~staging_buffer() {
+			vkDestroyBuffer(vulkan_context::device(), handle, nullptr);
+			free_gpu_mem(mem);
+		}
+		char* data() const { return (char*)mem.map_ptr(); }
+	};
+
+	// copies size bytes from the start of src to the start of dst and waits for it
+	inline void copy_buffer_now(VkBuffer src, VkBuffer dst, std::size_t size) {
+		VkCommandBufferAllocateInfo allocInfo{};
+		allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+		allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+		allocInfo.commandPool = vulkan_context::command_pool();
+		allocInfo.commandBufferCount = 1;
+		VkCommandBuffer commandBuffer;
+		vkAllocateCommandBuffers(vulkan_context::device(), &allocInfo, &commandBuffer);
+
+		VkCommandBufferBeginInfo beginInfo{};
+		beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+		beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+		vkBeginCommandBuffer(commandBuffer, &beginInfo);
+		VkBufferCopy copyRegion{};
+		copyRegion.size = size;
+		vkCmdCopyBuffer(commandBuffer, src, dst, 1, &copyRegion);
+		vkEndCommandBuffer(commandBuffer);
+
+		VkSubmitInfo submitInfo{};
+		submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		submitInfo.commandBufferCount = 1;
+		submitInfo.pCommandBuffers = &commandBuffer;
+		vkQueueSubmit(vulkan_context::queue(), 1, &submitInfo, VK_NULL_HANDLE);
+		vkQueueWaitIdle(vulkan_context::queue());
+		vkFreeCommandBuffers(vulkan_context::device(), vulkan_context::command_pool(), 1, &commandBuffer);
+	}
+
 	template<typename T>
 	inline stamp::task::coroutine<std::vector<T>> buffer::to_vector() {
-		buffer_io_strand strand = co_iostream_strand();
-		std::vector<T> vec{};
-		strand.set_gpos(0, stamp::task::co_stream_strand::beg);
-		for (int i = 0;; i++) {
-			T tmp;
-			char* span = (char*)&tmp;
-			int length = sizeof(T);
-
-			while (true) {
-				int d = strand.try_get_span(span, length);
-				if (strand.bad() || strand.fail()) throw std::runtime_error("failed to from_vector");
-				length -= d;
-				span += d;
-				if (length == 0) {
-					if (i == vec.size() - 1) co_await strand; // last element
-					break;
-				}
-				else co_await strand;
-			}
-			vec.push_back(std::move(tmp));
-			if (strand.eof()) break;
+		std::vector<T> vec(size_v / sizeof(T));
+		std::size_t bytes = vec.size() * sizeof(T);
+		if (bytes > 0) {
+			staging_buffer staging{bytes};
+			copy_buffer_now(buffer_v, staging.handle, bytes);
+			std::memcpy((void*)vec.data(), staging.data(), bytes);
 		}
 		co_return vec;
 	}
 	template<typename T>
 	inline stamp::task::coroutine<buffer> buffer::from_vector(const std::vector<T>& vec) {
 		buffer b{vec.size() * sizeof(T), alignof(T)};
-
-		buffer_io_strand strand = b.co_iostream_strand();
-		strand.set_ppos(0, stamp::task::co_stream_strand::beg);
-		for(int i = 0; i < vec.size(); i++) {
-			char* span = (char*) & (vec[i]);
-			int length = sizeof(T);
-
-			while (true) {
-				int d = strand.try_put_span(span, length);
-				if (strand.bad() || strand.fail()) throw std::runtime_error("failed to from_vector");
-				length -= d;
-				span += d;
-				if (length == 0) {
-					if (i == vec.size() - 1) co_await strand; // last element
-					break;
-				}
-				else co_await strand;
-			}
+		std::size_t bytes = vec.size() * sizeof(T);
+		if (bytes > 0) {
+			staging_buffer staging{bytes};
+			std::memcpy(staging.data(), (const void*)vec.data(), bytes);
+			copy_buffer_now(staging.handle, b.buffer_v, bytes);
 		}
 		co_return b;
 	}
