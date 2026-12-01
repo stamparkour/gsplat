@@ -11,6 +11,7 @@
 #include <limits>
 #include <fstream>
 #include <random>
+#include <cmath>
 
 using namespace gsplat::train;
 using namespace gsplat::vulkan;
@@ -25,6 +26,14 @@ static stamp::task::coroutine<void> make_gaussian_buffers(int n, buffer& gaussia
 	std::iota(index.begin(), index.end(), 0);
 	sorted_index = std::move(co_await buffer::from_vector(index));
 	raster_grads = buffer{n * 9 * sizeof(float)}; // RASTER_GRAD_STRIDE in splat_math.h
+}
+
+// Adam's first and second moments, zero, one gaussian's worth per gaussian
+static stamp::task::coroutine<void> make_adam_state(const buffer& gaussians, buffer& m, buffer& v) {
+	m = buffer{gaussians.size()};
+	v = buffer{gaussians.size()};
+	co_await m.clear();
+	co_await v.clear();
 }
 
 // the paper's scene size: 1.1 times the farthest camera from the cameras' average position
@@ -121,6 +130,15 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 	// epochs, so the gradient statistic is only needed until the last of those
 	const int last_modify = modify_on ? ts.epochs / 2 / ts.modify_interval * ts.modify_interval : 0;
 	const float extent = scene_extent(cameras);
+
+	// Adam's moments start over after every modify_gaussians, since the gaussians
+	// they belonged to got split or removed, and t starts over with them so the
+	// bias correction stays right. the mean's rate follows the whole run instead.
+	buffer adam_m, adam_v;
+	int adam_t = 0;
+	int step_index = 0;
+	const int total_steps = std::max(1, ts.epochs * (int)images.size() / ts.images_per_step);
+	if (ts.adam) co_await make_adam_state(gaussians, adam_m, adam_v);
 	std::mt19937 rng{0}; // fixed seed so runs repeat
 
 	// spherical harmonics wait until the gaussian count is final (after the
@@ -210,7 +228,18 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			}
 
 			if (++images_in_step == ts.images_per_step) {
-				co_await shaders->apply_gradient(step_rate, gaussians, gradients);
+				if (ts.adam) {
+					adam_t++;
+					float progress = std::min(1.0f, step_index / (float)std::max(1, total_steps - 1));
+					float lr_mean = extent * std::exp(std::lerp(std::log(ts.lr_mean), std::log(ts.lr_mean_final), progress));
+					shader_store::adam_settings as{lr_mean, ts.lr_scale, ts.lr_rotation, ts.lr_opacity, ts.lr_color,
+						(float)(1.0 - std::pow(0.9, adam_t)), (float)(1.0 - std::pow(0.999, adam_t))};
+					co_await shaders->adam_step(as, gaussians, gradients, adam_m, adam_v);
+					step_index++;
+				}
+				else {
+					co_await shaders->apply_gradient(step_rate, gaussians, gradients, ts.roundify);
+				}
 				if (sh_deg > 0) co_await shaders->sh_apply(step_rate * ts.sh_rate_scale, sh, sh_grads);
 				images_in_step = 0;
 			}
@@ -222,8 +251,8 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			min_loss = epoch_loss;
 			time_since_last_min_loss = 0;
 		}
-		if (time_since_last_min_loss > 10) {
-			step_rate *= 0.5;
+		if (!ts.adam && ts.lr_patience > 0 && time_since_last_min_loss > ts.lr_patience) {
+			step_rate *= ts.lr_decay;
 			time_since_last_min_loss = 0;
 			std::cout << "learning rate: " << step_rate << std::endl;
 		}
@@ -249,6 +278,10 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 
 			gradients = buffer{gaussians.size()};
 			co_await make_gaussian_buffers(n, gaussians_2d, sorted_index, raster_grads);
+			if (ts.adam) {
+				co_await make_adam_state(gaussians, adam_m, adam_v);
+				adam_t = 0;
+			}
 			grad_sum.assign(n, 0.0f);
 			grad_views.assign(n, 0.0f);
 			// gradients was remade, so the half finished step is dropped

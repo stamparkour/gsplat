@@ -6,6 +6,7 @@ StructuredBuffer<gaussian_t> buffer_gradient;
 struct settings_t {
     float learning_rate;
     int buffer_size;
+    float roundify; // 1 leaves scale alone
 };
 StructuredBuffer<settings_t> settings_buffer;
 
@@ -36,7 +37,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     // roundifying
     float av = buffer_io[index].scale.x + buffer_io[index].scale.y + buffer_io[index].scale.z;
     av /= 3;
-    float lerp_c = 0.98;
+    float lerp_c = settings_buffer[0].roundify;
     buffer_io[index].scale = lerp(float4(av), buffer_io[index].scale, float4(float3(lerp_c),1));
 
     buffer_io[index].mean -= buffer_gradient[index].mean * l;

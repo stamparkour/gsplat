@@ -33,13 +33,28 @@ namespace gsplat::train {
 		gsplat::vulkan::compute_shader sh_forward_sp;
 		gsplat::vulkan::compute_shader sh_backward_sp;
 		gsplat::vulkan::compute_shader sh_apply_sp;
+		gsplat::vulkan::compute_shader adam_step_sp;
 	public:
 		explicit shader_store(const std::string& shader_dir);
 
 		// calcs the covariance of every gaussian, in place
 		stamp::task::coroutine<void> calc_covariance(gsplat::vulkan::buffer& gaussians);
 		// gaussians -= learning_rate * gradients
-		stamp::task::coroutine<void> apply_gradient(float learning_rate, gsplat::vulkan::buffer& gaussians, const gsplat::vulkan::buffer& gradients);
+		stamp::task::coroutine<void> apply_gradient(float learning_rate, gsplat::vulkan::buffer& gaussians, const gsplat::vulkan::buffer& gradients, float roundify = 0.98f);
+
+		// what adam_step.slang takes besides the buffers
+		struct adam_settings {
+			float lr_mean;
+			float lr_scale;    // on log(scale)
+			float lr_rotation;
+			float lr_opacity;  // on logit(opacity)
+			float lr_color;
+			float bias1;       // 1 - beta1^t, t counts steps from 1
+			float bias2;       // 1 - beta2^t
+		};
+		// one Adam step for every gaussian, the way 3DGS trains (adam_step.slang).
+		// m and v hold one gaussian's worth of moments per gaussian and start at zero.
+		stamp::task::coroutine<void> adam_step(const adam_settings& settings, gsplat::vulkan::buffer& gaussians, const gsplat::vulkan::buffer& gradients, gsplat::vulkan::buffer& m, gsplat::vulkan::buffer& v);
 		stamp::task::coroutine<void> loss_l1(
 			int width,
 			int height,

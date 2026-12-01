@@ -50,7 +50,7 @@ stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modif
 	std::vector<gaussian> g = co_await gaussians.to_vector<gaussian>();
 	split_gaussians(g, grad, scene_extent, rng);
 	remove_gaussians(g);
-	if ((epoch % epochs_per_alpha_reset) == 0) {
+	if (epochs_per_alpha_reset > 0 && (epoch % epochs_per_alpha_reset) == 0) {
 		for (int i = 0; i < g.size(); i++) {
 			g[i].color.color.a = 0.01;
 		}

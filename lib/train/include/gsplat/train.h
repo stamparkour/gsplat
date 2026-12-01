@@ -27,6 +27,19 @@ namespace gsplat::train {
 		int sh_degree = 0;                  // view dependent color up to this degree (1 to 3), 0 turns it off
 		int sh_interval = 50;               // epochs between degree steps, the first waits for the last modify_gaussians
 		float sh_rate_scale = 0.05f;        // the sh coefficients step at this times the learning rate (3DGS uses 1/20)
+		int lr_patience = 10;               // epochs without a new lowest loss before the learning rate drops, 0 never drops it
+		float lr_decay = 0.5f;              // what the learning rate is multiplied by when it drops
+		float roundify = 0.98f;             // apply_gradient pulls scale toward its mean by 1 - roundify every step, 1 turns it off
+		// Adam with a rate per parameter, the original 3DGS optimizer, in place of
+		// apply_gradient. the rates are the original code's defaults. the mean's rate
+		// decays exponentially over the run and gets multiplied by the scene extent.
+		bool adam = false;
+		float lr_mean = 1.6e-4f;
+		float lr_mean_final = 1.6e-6f;
+		float lr_scale = 5e-3f;
+		float lr_rotation = 1e-3f;
+		float lr_opacity = 2.5e-2f;
+		float lr_color = 2.5e-3f;
 	};
 
 	// COLMAP pose to the camera the shaders take

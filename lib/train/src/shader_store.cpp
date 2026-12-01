@@ -30,7 +30,8 @@ shader_store::shader_store(const std::string& shader_dir) :
 	sort_gaussians_sp{compute_shader_config{.file_name = "sort_gaussians.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 3}},
 	sh_forward_sp{compute_shader_config{.file_name = "sh_forward.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 4}},
 	sh_backward_sp{compute_shader_config{.file_name = "sh_backward.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 7}},
-	sh_apply_sp{compute_shader_config{.file_name = "sh_apply.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 3}} {
+	sh_apply_sp{compute_shader_config{.file_name = "sh_apply.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 3}},
+	adam_step_sp{compute_shader_config{.file_name = "adam_step.slang.spv", .shader_dir = shader_dir, .storage_buffer_count = 5}} {
 }
 
 stamp::task::coroutine<void> shader_store::calc_covariance(buffer& gaussians) {
@@ -45,19 +46,36 @@ stamp::task::coroutine<void> shader_store::calc_covariance(buffer& gaussians) {
 	calc_covariance_sp.bind(1, settings);
 	calc_covariance_sp.invoke(groups(n), 1, 1);
 }
-stamp::task::coroutine<void> shader_store::apply_gradient(float learning_rate, buffer& gaussians, const buffer& gradients) {
+stamp::task::coroutine<void> shader_store::apply_gradient(float learning_rate, buffer& gaussians, const buffer& gradients, float roundify) {
 
 	struct settings_t {
 		float learning_rate;
 		int buffer_size;
+		float roundify;
 	};
 	int n = gaussian_count(gaussians);
-	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{learning_rate, n}}));
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{learning_rate, n, roundify}}));
 
 	apply_gradient_sp.bind(0, gaussians);
 	apply_gradient_sp.bind(1, gradients);
 	apply_gradient_sp.bind(2, settings);
 	apply_gradient_sp.invoke(groups(n), 1, 1);
+}
+stamp::task::coroutine<void> shader_store::adam_step(const adam_settings& s, buffer& gaussians, const buffer& gradients, buffer& m, buffer& v) {
+
+	struct settings_t {
+		adam_settings s;
+		int count;
+	};
+	int n = gaussian_count(gaussians);
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{s, n}}));
+
+	adam_step_sp.bind(0, gaussians);
+	adam_step_sp.bind(1, gradients);
+	adam_step_sp.bind(2, m);
+	adam_step_sp.bind(3, v);
+	adam_step_sp.bind(4, settings);
+	adam_step_sp.invoke(groups(n), 1, 1);
 }
 stamp::task::coroutine<void> shader_store::loss_l1(int width, int height, const buffer& rastor_image, const buffer& target_image, buffer& loss_out, buffer& loss_per_pixel_out) {
 
