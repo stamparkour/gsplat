@@ -8,8 +8,8 @@
 using namespace gsplat::data;
 using namespace gsplat::core;
 
-static float default_scale = 0.02;
-static float default_opacity = 0.1;
+static float default_scale = 0.06;
+static float default_opacity = 0.01;
 std::vector<gaussian> gsplat::data::gaussian_colmap_txt(const std::string& path_colmap_points3d_txt) {
 	std::vector<gaussian> o{};
 

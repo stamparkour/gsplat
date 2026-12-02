@@ -41,7 +41,7 @@ coroutine<void> co_main(int argc, char** argv) {
 	std::cout << "training!" << std::endl;
 
 	co_await gsplat::train::train(&shaders, &db, gsplat::train::train_settings{
-		.epochs = 300,
+		.epochs = 150,
 		.images_per_step = 5,            // images whose gradients add up before one apply_gradient
 		.learning_rate = 4.0f,         // plain SGD, so this depends on the scene
 		.near_plane = 0.2f,

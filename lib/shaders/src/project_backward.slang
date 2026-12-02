@@ -41,11 +41,16 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     }
 
     int b = i * RASTER_GRAD_STRIDE;
-    float3 dc = float3(raster_grads[b + 0], raster_grads[b + 1], raster_grads[b + 2]);
-    float drho = raster_grads[b + 3];
-    float2 dm = float2(raster_grads[b + 4], raster_grads[b + 5]);
+    float factor = raster_grads[b + 9];
+    if(factor < 40) factor = 40;
+    factor = 4000.0f / factor;
+    if(factor < 0.5) factor = 0.5;
+
+    float3 dc = float3(raster_grads[b + 0], raster_grads[b + 1], raster_grads[b + 2]) * factor;
+    float drho = raster_grads[b + 3] * factor;
+    float2 dm = float2(raster_grads[b + 4], raster_grads[b + 5]) * factor;
     float2x2 dQ = float2x2(raster_grads[b + 6], raster_grads[b + 7],
-                           raster_grads[b + 7], raster_grads[b + 8]);
+                           raster_grads[b + 7], raster_grads[b + 8]) * factor;
 
     gaussian_grad_t gg = project_backward_math(st.camera, g.mean.xyz, g.quaternion, g.scale.xyz, dm, dQ);
     gradients[i].mean += float4(gg.mean, 0.0);

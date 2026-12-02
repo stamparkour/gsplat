@@ -16,7 +16,7 @@ database database::colmap(const std::string& dir) {
 		}
 		dist /= o.images_v.data().size();
 		dist /= 5;
-		if (dist < 1) dist = 1;
+		if (dist < 0.2) dist = 0.2;
 
 		g.scale *= dist * dist;
 	}

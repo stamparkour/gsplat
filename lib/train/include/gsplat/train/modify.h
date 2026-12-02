@@ -13,9 +13,9 @@ namespace gsplat::vulkan {
 
 // adaptive density control, section 5.2 of the 3DGS paper (Kerbl et al. 2023)
 namespace gsplat::train {
-	constexpr float tau_pos = 1e-7f;      // view space gradient above this gets cloned or split
-	constexpr float epsilon_alpha = 0.005f; // alpha below this gets removed
-	constexpr float percent_dense = 0.02f;  // clone at or below this times the scene extent, split above
+	constexpr float tau_pos = 2e-4f;      // view space gradient above this gets cloned or split
+	constexpr float epsilon_alpha = 0.01f; // alpha below this gets removed
+	constexpr float percent_dense = 0.01f;  // clone at or below this times the scene extent, split above
 	constexpr float phi = 1.6f;             // split children get scale / phi
 	// epsilon_alpha and percent_dense come from the paper's code, the text doesn't give numbers
 

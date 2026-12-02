@@ -205,7 +205,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				for (int i = 0; i < n; i++) {
 					float g = glm::length(glm::vec2(rg[i * 10 + 4] * 0.5f * width, rg[i * 10 + 5] * 0.5f * height));
 					if (g > 0) {
-						grad_sum[i] += g / (rg[i * 10 + 9] > 0 ? rg[i * 10 + 9] : 1);
+						grad_sum[i] += g; // / (rg[i * 10 + 9] > 0 ? rg[i * 10 + 9] : 1);
 						grad_views[i] += 1;
 					}
 				}
@@ -218,7 +218,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			}
 
 
-			if (!ts.export_png_path.empty()) {
+			if (!ts.export_png_path.empty() && (epoch + 1) % 5 == 0) {
 				std::vector<glm::vec4> last_render = co_await image_out.to_vector<glm::vec4>();
 				export_png(ts.export_png_path + "out" + std::to_string(epoch) + " " + images[k].name() + ".png", last_render, width, height);
 			}
@@ -248,6 +248,8 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			std::cout << "av grad: " << av_grad << std::endl;
 
 			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng);
+			co_await shaders->reset_alpha(gaussians, 0.002);
+
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
 			std::cout << "gaussians: " << before << " -> " << n << std::endl;
@@ -264,9 +266,6 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				export_ply(ts.export_png_path + "out" + std::to_string(epoch) + ".ply", tmp_gaussians);
 			}
 		}
-		//else if ((epoch + 1) % 45 == 0) {
-		//	co_await shaders->reset_alpha(gaussians, 0.01);
-		//}
 	}
 
 	db->gaussian_set() = co_await gaussians.to_vector<gaussian>();
