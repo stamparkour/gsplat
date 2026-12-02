@@ -1,5 +1,6 @@
 #include <gsplat/train.h>
 #include <gsplat/train/modify.h>
+#include <gsplat/render/viewer.h>
 #include <glm/gtc/quaternion.hpp>
 #include <iostream>
 #include <fstream>
@@ -105,6 +106,9 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 		cameras.push_back(make_camera(img.pose(), ts.intrinsics, width, height, ts.near_plane));
 	}
 	glm::vec4 background = ts.background;
+    if (ts.scene_viewer) {
+        ts.scene_viewer->set_cameras(cameras, images);
+    }
 
 	// gradients is a sum over images_per_step images, so dividing the
 	// learning rate by it steps along their mean
@@ -258,6 +262,12 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				export_ply(ts.export_png_path + "out" + std::to_string(epoch) + ".ply", tmp_gaussians);
 			}
 		}
+        if (ts.scene_viewer) {
+            auto tmp_gauss_vec = co_await gaussians.to_vector<gaussian>();
+            ts.scene_viewer->update_gaussians(tmp_gauss_vec);
+            gaussians.clear();
+            gaussians = std::move(co_await buffer::from_vector(tmp_gauss_vec));
+        }
 	}
 
 	db->gaussian_set() = co_await gaussians.to_vector<gaussian>();

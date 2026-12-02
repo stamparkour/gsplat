@@ -38,6 +38,11 @@ vulkan_context::vulkan_context(const vulkan_context_config& config) {
         VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
         VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
         VK_KHR_SURFACE_EXTENSION_NAME,
+#if defined(_WIN32)
+        "VK_KHR_win32_surface"
+#elif defined(__linux__)
+        "VK_KHR_wayland_surface"
+#endif
     };
     std::vector<const char*> glfw_exts = get_glfw_extensions();
     // Append glfw extensions
@@ -59,12 +64,13 @@ vulkan_context::vulkan_context(const vulkan_context_config& config) {
     // Create Logical Device and Queue
     uint32_t qf_index = find_queue_family_index(physical_device(), criteria.required_queues);
     float queue_priority = 1.0f;
+
     VkDeviceQueueCreateInfo queue_ci = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
         .pNext = nullptr,
         .flags = 0,
         .queueFamilyIndex = qf_index,
-        .queueCount = 1,
+        .queueCount = 2,
         .pQueuePriorities = &queue_priority
     };
     VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic_float = {
@@ -215,6 +221,11 @@ VkDescriptorPool vulkan_context::descriptor_pool() {
 VkCommandPool vulkan_context::command_pool() {
     return uninit_check<VkCommandPool>(cmd_pool_v);
 }
+VkQueue vulkan_context::graphics_queue() {
+    VkQueue queue;
+    vkGetDeviceQueue(device(), queue_family_index(), 1, &queue);
+    return queue;
+}
 
 
 VkInstance gsplat::vulkan::create_instance(
@@ -270,7 +281,10 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
 
     std::cerr << "validation layer: " << pCallbackData->pMessage << std::endl;
 
-    STAMP_BREAKPOINT();
+    // only break on error
+    if (messageSeverity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        STAMP_BREAKPOINT();
+    }
 
     return VK_FALSE;
 }

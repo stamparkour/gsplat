@@ -17,6 +17,12 @@
 #include <cstdint> 
 #include <iostream>
 #include <list> 
+// For executable_path()
+#ifdef _WIN32
+    #include <windows.h>
+#elif defined(__APPLE__)
+    #include <mach-o/dyld.h>
+#endif
 
 // uses cpp coroutine/awaiters
 
@@ -904,29 +910,26 @@ namespace gsplat::vulkan {
 
     // Returns the path of the program executable since current working directory
     // may not be the actual path of the executable.
-	// TODO: redo this function. cannot include header inside function
-    //inline std::filesystem::path executable_path() {
-    //    // Cross-compatible code generated with help of claude. Some platforms untested.
-    //    #ifdef _WIN32
-    //        #include <windows.h>
-    //        wchar_t buf[MAX_PATH];
-    //        DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-    //        return std::filesystem::path(std::wstring(buf, n));
-    //    #elif defined(__APPLE__)
-    //        #include <mach-o/dyld.h>
-    //        uint32_t size = 0;
-    //        _NSGetExecutablePath(nullptr, &size);
-    //        std::string buf(size, '\0');
-    //        _NSGetExecutablePath(buf.data(), &size);
-    //        return std::filesystem::canonical(buf.c_str());
-    //    #else
-    //        return std::filesystem::canonical("/proc/self/exe");
-    //    #endif
-    //}
+    inline std::filesystem::path executable_path() {
+        // Cross-compatible code generated with help of claude. Some platforms untested.
+        #ifdef _WIN32
+            wchar_t buf[MAX_PATH];
+            DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+            return std::filesystem::path(std::wstring(buf, n));
+        #elif defined(__APPLE__)
+            uint32_t size = 0;
+            _NSGetExecutablePath(nullptr, &size);
+            std::string buf(size, '\0');
+            _NSGetExecutablePath(buf.data(), &size);
+            return std::filesystem::canonical(buf.c_str());
+        #else
+            return std::filesystem::canonical("/proc/self/exe");
+        #endif
+    }
 
     struct compute_shader_config {
         std::string file_name;
-        std::string shader_dir = (std::filesystem::current_path() / "shaders").string(); // executable_path().parent_path() 
+        std::string shader_dir = (executable_path().parent_path() / "shaders").string();
         int storage_buffer_count;
     };
 
@@ -945,7 +948,7 @@ namespace gsplat::vulkan {
         compute_shader(const compute_shader_config& _config) {
 			compute_shader_config config = _config;
 			if (config.shader_dir.empty()) {
-				config.shader_dir = (std::filesystem::current_path() / "shaders").string(); // executable_path().parent_path()
+				config.shader_dir = (executable_path().parent_path() / "shaders").string();
 			}
 
             // Create Descriptor Set Layout

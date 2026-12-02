@@ -1,4 +1,5 @@
 #include <gsplat/train/scene.h>
+#include <gsplat/train.h>
 #include <gsplat/vulkan/vulkan2.h>
 #include <gsplat/core/read_file.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -72,7 +73,7 @@ vulkan_handles vulkan_handles::from_context() {
 		.instance = vulkan_context::instance(),
 		.physical_device = vulkan_context::physical_device(),
 		.device = vulkan_context::device(),
-		.queue = vulkan_context::queue(),
+		.queue = vulkan_context::graphics_queue(),
 		.queue_family_index = (std::uint32_t)vulkan_context::queue_family_index(),
 	};
 }

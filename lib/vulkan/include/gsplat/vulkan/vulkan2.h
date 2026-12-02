@@ -49,6 +49,7 @@ namespace gsplat::vulkan {
 		static VkQueue queue();
 		static VkDescriptorPool descriptor_pool();
         static VkCommandPool command_pool();
+        static VkQueue graphics_queue();
 
         static auto co_on_destroy() {
             return on_destroy_stack.push();

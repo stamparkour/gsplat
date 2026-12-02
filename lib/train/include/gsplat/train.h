@@ -2,6 +2,7 @@
 #define GSPLAT_TRAIN_H
 
 #include <gsplat/train/shader_store.h>
+#include <gsplat/render/viewer.h>
 #include <gsplat/data/database.h>
 #include <stamp/task/coroutine.h>
 #include <vector>
@@ -27,6 +28,7 @@ namespace gsplat::train {
 		int sh_degree = 0;                  // view dependent color up to this degree (1 to 3), 0 turns it off
 		int sh_interval = 50;               // epochs between degree steps, the first waits for the last modify_gaussians
 		float sh_rate_scale = 0.05f;        // the sh coefficients step at this times the learning rate (3DGS uses 1/20)
+        gsplat::render::viewer* scene_viewer = nullptr;
 	};
 
 	// COLMAP pose to the camera the shaders take

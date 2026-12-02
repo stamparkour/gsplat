@@ -1,7 +1,7 @@
 #ifndef GSPLAT_TRAIN_SCENE_H
 #define GSPLAT_TRAIN_SCENE_H
 
-#include <gsplat/train.h>
+//#include <gsplat/train.h>
 #include <gsplat/data/gaussian.h>
 #include <vulkan/vulkan.h>
 #include <glm/glm.hpp>
@@ -23,7 +23,7 @@ namespace gsplat::train {
 	};
 
 	// GL style view and projection (glm::lookAt, glm::perspective) to the shaders' camera
-	camera camera_from_matrices(const glm::mat4& view, const glm::mat4& projection, int width, int height);
+	struct camera camera_from_matrices(const glm::mat4& view, const glm::mat4& projection, int width, int height);
 
 	struct rendered_image {
 		VkImage image = VK_NULL_HANDLE;

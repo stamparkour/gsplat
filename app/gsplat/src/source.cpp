@@ -1,14 +1,20 @@
 #include <iostream>
-//#include <gsplat/vulkan.h>
+#include <thread>
 #include <gsplat/vulkan/vulkan2.h>
 #include <gsplat/vulkan/memory.h>
 #include <gsplat/core/read_file.h>
 #include <gsplat/data/database.h>
 #include <gsplat/train/shader_store.h>
+#include <gsplat/train/scene.h>
 #include <gsplat/train.h>
+#include <gsplat/render/viewer.h>
 
 using namespace gsplat::vulkan;
 using namespace stamp::task;
+
+void render_view(gsplat::render::viewer* viewer) {
+    viewer->run();
+}
 
 coroutine<void> co_main(int argc, char** argv) {
 	//std::vector<int> vec1{
@@ -36,12 +42,18 @@ coroutine<void> co_main(int argc, char** argv) {
 
 	std::cout << "loading shaders" << std::endl;
 	// load shaders
-	gsplat::train::shader_store shaders{std::string{"shaders"}};
+	gsplat::train::shader_store shaders{std::string{""}};
 
-	std::cout << "training!" << std::endl;
+    gsplat::train::vulkan_handles handles = gsplat::train::vulkan_handles::from_context();
+    gsplat::train::scene scene{handles, (gsplat::vulkan::executable_path().parent_path() / "shaders").string()};
+    scene.set_gaussians(db.gaussian_set());
+    gsplat::render::viewer viewer{handles, &scene, {}};
+    std::jthread worker(render_view, &viewer);
+
+    std::cout << "training!" << std::endl;
 
 	co_await gsplat::train::train(&shaders, &db, gsplat::train::train_settings{
-		.epochs = 300,
+		.epochs = 200,
 		.images_per_step = 5,            // images whose gradients add up before one apply_gradient
 		.learning_rate = 5.0f,         // plain SGD, so this depends on the scene
 		.near_plane = 0.2f,
@@ -49,10 +61,13 @@ coroutine<void> co_main(int argc, char** argv) {
 		.intrinsics = intrinsics,   // fx, fy, cx, cy in pixels of the loaded images. TODO: cameras.txt, once the database loads it
 		.export_png_path = path + "/out/",
 		.export_ply_path = path + "/out/",
-		.modify_interval = 30
+		.modify_interval = 30,
+        .scene_viewer = &viewer
 	});
+    
 	co_return;
 }
+
 
 int main(int argc, char** argv) {
     vulkan_context_config cfg = {
@@ -65,10 +80,6 @@ int main(int argc, char** argv) {
 	vulkan_memory_manager memory{};
 
 	co_main(argc, argv).resume();
-	
-
-    compute_shader_config shader_conf = {"calc_covariance.slang.spv", "", 2};
-    compute_shader shader{shader_conf};
 
 	// init context
 	/*vulkan_context_old context{};

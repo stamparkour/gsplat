@@ -2,6 +2,8 @@
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 #include <gsplat/render/viewer.h>
+#include <gsplat/train.h>
+#include <gsplat/data/image.h>
 #include <imgui.h>
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
@@ -395,6 +397,35 @@ void viewer::draw_panel() {
 	ImGui::End();
 }
 
+void viewer::draw_camera_select_panel() {
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImVec2 window_pos = ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y);
+    ImGuiIO io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(window_pos, ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    ImGui::Begin("Camera Views", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    int i = 0;
+    for (auto c : cameras_v) {
+        std::string text = "Camera " + std::to_string(i) + " (" + images_v[i].name + ")";
+        if (ImGui::Button(text.c_str())) {
+            look_from(c, images_v[i].height, {});
+        }
+        i++;
+    }
+    ImGui::End();
+}
+
+void viewer::set_cameras(std::vector<gsplat::train::camera> cameras, std::vector<gsplat::data::image>& images) {
+    cameras_v = cameras;
+    for (int i = 0; i < images.size(); i++) {
+        images_v.push_back(image_view{images[i].name(), images[i].height()});
+    }
+}
+
+void viewer::update_gaussians(std::span<gsplat::data::gaussian> gaussians) {
+    gauss_queue_v.push(gaussians);
+}
+
 bool viewer::frame() {
 	glfwPollEvents();
 	if (glfwWindowShouldClose(window_v)) return false;
@@ -443,6 +474,7 @@ bool viewer::frame() {
 	}
 	ImGui::GetBackgroundDrawList()->AddImage((ImTextureID)texture_v, ImVec2(0, 0), ImGui::GetIO().DisplaySize);
 	draw_panel();
+    draw_camera_select_panel();
 	ImGui::Render();
 
 	VkCommandBufferBeginInfo begin{};
@@ -489,5 +521,9 @@ bool viewer::frame() {
 
 void viewer::run() {
 	while (frame()) {
+        if (!gauss_queue_v.empty()) {
+            scene_v->set_gaussians(gauss_queue_v.front());
+            gauss_queue_v.pop();
+        }
 	}
 }

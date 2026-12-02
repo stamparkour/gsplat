@@ -2,10 +2,12 @@
 #define GSPLAT_RENDER_VIEWER_H
 
 #include <gsplat/train/scene.h>
+#include <gsplat/data/image.h>
 #include <glm/glm.hpp>
 #include <span>
 #include <string>
 #include <vector>
+#include <queue>
 
 struct GLFWwindow;
 
@@ -15,6 +17,11 @@ namespace gsplat::render {
 		int width = 1280;
 		int height = 720;
 	};
+
+    struct image_view {
+        std::string name;
+        int height;
+    };
 
 	// a window that shows a scene from a camera you move with the mouse:
 	// left drag orbits, right drag pans, scroll zooms. it owns the window,
@@ -53,6 +60,9 @@ namespace gsplat::render {
 		VkSemaphore image_available_v = VK_NULL_HANDLE;
 		VkFence in_flight_v = VK_NULL_HANDLE;
 		bool imgui_v = false;
+        std::vector<class gsplat::train::camera> cameras_v;
+        std::vector<image_view> images_v;
+        std::queue<std::span<gsplat::data::gaussian>> gauss_queue_v;
 
 		// the scene's image as an imgui texture, remade when the scene remakes the image
 		VkDescriptorSet texture_v = VK_NULL_HANDLE;
@@ -71,6 +81,7 @@ namespace gsplat::render {
 		void destroy_swapchain();
 		void update_orbit();
 		void draw_panel();
+        void draw_camera_select_panel();
 		glm::mat4 view_matrix() const;
 		void release();
 	public:
@@ -87,6 +98,10 @@ namespace gsplat::render {
 		// starts exactly where a dataset camera was (same pose and vertical fov),
 		// orbiting the gaussians' center. image_height is the camera's image
 		void look_from(const gsplat::train::camera& cam, int image_height, std::span<const gsplat::data::gaussian> gaussians);
+
+        class gsplat::train::scene* get_scene() { return scene_v; }
+        void set_cameras(std::vector<class gsplat::train::camera> cameras, std::vector<gsplat::data::image>& images);
+        void update_gaussians(std::span<gsplat::data::gaussian>);
 
 		// draws one frame. false once the window is closed. the scene can take
 		// new gaussians between frames, which is how training shows up live
