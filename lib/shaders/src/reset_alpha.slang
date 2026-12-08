@@ -18,10 +18,11 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
         return;
     }
     gaussian_t g = buffer_io[index];
-    float4 c = g.color.color;
+    
+    g.color.color_x = float4(g.color.color_x.rgb, settings_buffer[0].target);
+    g.color.color_y = float4(g.color.color_y.rgb, settings_buffer[0].target);
+    g.color.color_z = float4(g.color.color_z.rgb, settings_buffer[0].target);
+    g.color.color = float4(g.color.color.rgb, settings_buffer[0].target);
 
-    c = float4(c.rgb, settings_buffer[0].target);
-
-    g.color.color = c;
     buffer_io[index] = g;
 }

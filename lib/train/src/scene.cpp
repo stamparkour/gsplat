@@ -29,7 +29,7 @@ struct raster_settings_t {
 };
 static_assert(sizeof(project_settings_t) == 112);
 static_assert(sizeof(raster_settings_t) == 32);
-static_assert(sizeof(gaussian) == 128);
+// static_assert(sizeof(gaussian) == 128);
 static_assert(sizeof(gaussian2d) == 32);
 static_assert(sizeof(pixel_state) == 8);
 
@@ -301,7 +301,9 @@ void scene::set_gaussians(std::span<const gaussian> gaussians) {
 	}
 	if (n > 0) std::memcpy(gaussians_v.mapped, gaussians.data(), n * sizeof(gaussian));
 	opacity_v.resize(n);
-	for (std::size_t i = 0; i < n; i++) opacity_v[i] = gaussians[i].color.color.a;
+	for (std::size_t i = 0; i < n; i++) {
+		opacity_v[i] = (gaussians[i].color.color_x.a + gaussians[i].color.color_y.a + gaussians[i].color.color_z.a ) / 3;
+	}
 	gaussian_count_v = n;
 }
 

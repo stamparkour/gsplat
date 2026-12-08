@@ -10,6 +10,9 @@ struct gaussian2d_t {
 
 struct gaussian_color_t {
 	float4 color; // r,g,b,a
+	float4 color_x; // r,g,b,a
+	float4 color_y; // r,g,b,a
+	float4 color_z; // r,g,b,a
 	// additional arguments.
 };
 
@@ -21,8 +24,8 @@ struct gaussian_t {
 	gaussian_color_t color;
 };
 
-float4 calc_color(gaussian_color_t c) {
-	return c.color;
+float4 calc_color(gaussian_color_t c, float3 sun_dir) {
+	return c.color + c.color_x * sun_dir.x + c.color_y * sun_dir.y + c.color_z * sun_dir.z;
 }
 
 float pdf_gaussian(float2x2 cov, float2 pos) {

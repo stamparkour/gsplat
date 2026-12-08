@@ -74,6 +74,7 @@ namespace gsplat::train {
 			int height,
 			const glm::vec4& background_color,
 			float near_plane,
+			const glm::vec4& sun_dir,
 			const gsplat::vulkan::buffer& gaussians_2d,
 			const gsplat::vulkan::buffer& gaussians,
 			const gsplat::vulkan::buffer& sorted_index,
@@ -90,6 +91,7 @@ namespace gsplat::train {
 			int height,
 			const glm::vec4& background_color,
 			float near_plane,
+			const glm::vec4& sun_dir,
 			const gsplat::vulkan::buffer& gaussians_2d,
 			const gsplat::vulkan::buffer& gaussians,
 			const gsplat::vulkan::buffer& sorted_index,
@@ -110,6 +112,7 @@ namespace gsplat::train {
 			const glm::mat4& world_to_camera,
 			const glm::vec4& intrinsics,
 			const glm::vec4& limits,
+			const glm::vec4& sun_dir,
 			const gsplat::vulkan::buffer& gaussians,
 			const gsplat::vulkan::buffer& raster_grads,
 			gsplat::vulkan::buffer& gradients);

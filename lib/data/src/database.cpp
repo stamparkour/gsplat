@@ -18,7 +18,7 @@ database database::colmap(const std::string& dir) {
 		dist /= 5;
 		if (dist < 0.2) dist = 0.2;
 
-		g.scale *= dist * dist;
+		// g.scale *= dist * dist;
 	}
 
 	return std::move(o);

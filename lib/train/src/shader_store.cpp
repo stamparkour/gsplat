@@ -102,6 +102,7 @@ stamp::task::coroutine<void> shader_store::project_backwards(
 	const glm::mat4& world_to_camera,
 	const glm::vec4& intrinsics,
 	const glm::vec4& limits,
+	const glm::vec4& sun_dir,
 	const buffer& gaussians,
 	const buffer& raster_grads,
 	buffer& gradients) {
@@ -112,13 +113,11 @@ stamp::task::coroutine<void> shader_store::project_backwards(
 	};
 	struct settings_t {
 		camera_t camera;
+		glm::vec4 sun_dir;
 		int gaussian_count;
-		int pad0;
-		int pad1;
-		int pad2;
 	};
 	int n = gaussian_count(gaussians);
-	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{camera_t{world_to_camera, intrinsics, limits}, n, 0, 0, 0}}));
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{camera_t{world_to_camera, intrinsics, limits}, sun_dir, n}}));
 
 	project_backwards_sp.bind(0, gaussians);
 	project_backwards_sp.bind(1, raster_grads);
@@ -172,6 +171,7 @@ stamp::task::coroutine<void> shader_store::raster_forward(
 	int height,
 	const glm::vec4& background_color,
 	float near_plane,
+	const glm::vec4& sun_dir,
 	const buffer& gaussians_2d,
 	const buffer& gaussians,
 	const buffer& sorted_index,
@@ -180,12 +180,13 @@ stamp::task::coroutine<void> shader_store::raster_forward(
 
 	struct settings_t {
 		glm::vec4 background; // rgb, 0..1
+		glm::vec4 sun_dir;
 		int width;
 		int height;
 		int gaussian_count;
 		float near_plane;
 	};
-	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{background_color, width, height, gaussian_count(gaussians), near_plane}}));
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{background_color, sun_dir, width, height, gaussian_count(gaussians), near_plane}}));
 
 	raster_forward_sp.bind(0, gaussians_2d);
 	raster_forward_sp.bind(1, gaussians);
@@ -201,6 +202,7 @@ stamp::task::coroutine<void> shader_store::raster_backwards(
 	int height,
 	const glm::vec4& background_color,
 	float near_plane,
+	const glm::vec4& sun_dir,
 	const buffer& gaussians_2d,
 	const buffer& gaussians,
 	const buffer& sorted_index,
@@ -211,12 +213,13 @@ stamp::task::coroutine<void> shader_store::raster_backwards(
 	// same settings as raster_forward
 	struct settings_t {
 		glm::vec4 background; // rgb, 0..1
+		glm::vec4 sun_dir;
 		int width;
 		int height;
 		int gaussian_count;
 		float near_plane;
 	};
-	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{background_color, width, height, gaussian_count(gaussians), near_plane}}));
+	buffer settings = std::move(co_await buffer::from_vector(std::vector{settings_t{background_color, sun_dir, width, height, gaussian_count(gaussians), near_plane}}));
 
 	raster_backwards_sp.bind(0, gaussians_2d);
 	raster_backwards_sp.bind(1, gaussians);

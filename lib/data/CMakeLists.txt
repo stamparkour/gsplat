@@ -18,7 +18,7 @@ set(PROJECT_HEADERS
 	"include/gsplat/data/database.h"
 	"include/gsplat/data/image_set.h"
 	"include/gsplat/data/epoch_file.h"
-)
+ "include/gsplat/data/camera_dir.h")
 
 # add the library
 add_library(gsplat_data STATIC ${PROJECT_SOURCES} ${PROJECT_HEADERS})

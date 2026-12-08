@@ -1,9 +1,11 @@
 #include <gsplat/data/image.h>
 #include <gsplat/data/image_set.h>
+#include <gsplat/data/camera_dir.h>
 #include <stb_image.h>
 #include <gsplat/core/word_iterable.h>
 #include <fstream>
 #include <filesystem>
+#include <regex>
 
 using namespace gsplat::data;
 using namespace gsplat::vulkan;
@@ -22,6 +24,8 @@ image_set gsplat::data::image_set::colmap_txt(const std::string& images_dir, con
 	if (!file2) throw std::runtime_error("failed to open colmap points3d file");
 
 	std::vector<camera_intrinsics> intrinics{};
+	static std::regex parse_frame_id{"(\\d+)"};
+	auto camera_dirs = parse_txt_cam_dir(images_dir + "/camera_dir.txt");
 
 	while (true) {
 		std::getline(file2, str);
@@ -108,7 +112,14 @@ image_set gsplat::data::image_set::colmap_txt(const std::string& images_dir, con
 		};
 		std::string path{images_dir + "/" + words[9]};
 
-		o.images_v.push_back(image::read_image(path, pose));
+		std::cmatch result{};
+		std::regex_search(words[9].c_str(), result, parse_frame_id);
+		std::string id_str = result[1].str();
+		int id = std::stoi(id_str);
+
+		auto& ref_img = o.images_v.emplace_back(image::read_image(path, pose));
+		if(camera_dirs.size() > id + 1) ref_img.pose().cam_dir = camera_dirs[id + 1];
+
 		if (o.images_v.size() == max_entries) break;
 	}
 

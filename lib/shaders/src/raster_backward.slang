@@ -14,6 +14,7 @@ RWStructuredBuffer<float> raster_grads;      // RASTER_GRAD_STRIDE floats per ga
 
 struct settings_t {
     float4 background;
+    float4 sun_dir;
     int width;
     int height;
     int gaussian_count;
@@ -37,6 +38,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
         return;
     }
     float2 p = float2(float(index % st.width), float(index / st.width)) + 0.5;
+    float3 sun_dir = st.sun_dir.xyz;
 
     pixel_state_t ps = pixel_state[index];
     float T = ps.T_final;
@@ -49,7 +51,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
             continue; // same tests as the forward, so both walk the same list
         }
         int i = g2.source_index;
-        float4 rgba = gaussians[i].color.color;
+        float4 rgba = calc_color(gaussians[i].color, sun_dir);
         float2 d = p - g2.mean;
         float G = falloff(d, g2.covariance_inv);
         float alpha = min(ALPHA_MAX, rgba.a * G);

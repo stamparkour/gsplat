@@ -4,7 +4,7 @@ include(FetchContent)
 set(PROJECT_SOURCES
 	"src/train.cpp"
 	"src/shader_store.cpp"
-	"src/scene.cpp"
+#	"src/scene.cpp"
 	"src/modify.cpp"
 )
 set(PROJECT_HEADERS

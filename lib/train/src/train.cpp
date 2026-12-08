@@ -157,12 +157,14 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 				if (sh_deg > 0) co_await sh_grads.clear();
 			}
 
+			glm::vec4 sun_dir = images.at(k).pose().cam_dir;
+
 			// forward. sh_forward puts this camera's colors into gaussians until sh_backward
 			if (sh_deg > 0) co_await shaders->sh_forward(centers[k], sh_deg, gaussians, sh, base_rgb);
 			co_await shaders->calc_covariance(gaussians);
 			co_await shaders->project_gaussians(cam.world_to_camera, cam.intrinsics, cam.limits, gaussians, gaussians_2d);
 			co_await shaders->sort_gaussians(gaussians_2d, sorted_index);
-			co_await shaders->raster_forward(width, height, background, ts.near_plane, gaussians_2d, gaussians, sorted_index, image_out, pixel_states);
+			co_await shaders->raster_forward(width, height, background, ts.near_plane, sun_dir, gaussians_2d, gaussians, sorted_index, image_out, pixel_states);
 			co_await shaders->loss_l1(width, height, image_out, targets[k], dL_dC, loss_per_pixel);
 			{
 				// each pixel's share is already divided by 3 x pixels, so the sum is the mean
@@ -193,9 +195,9 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			// backward. raster_grads are 2D and belong to this image's camera, so
 			// they start from zero every image. gradients are 3D and keep adding up.
 			co_await raster_grads.clear();
-			co_await shaders->raster_backwards(width, height, background, ts.near_plane, gaussians_2d, gaussians, sorted_index, pixel_states, dL_dC, raster_grads);
+			co_await shaders->raster_backwards(width, height, background, ts.near_plane, sun_dir, gaussians_2d, gaussians, sorted_index, pixel_states, dL_dC, raster_grads);
 			if (sh_deg > 0) co_await shaders->sh_backward(centers[k], sh_deg, gaussians, base_rgb, sh, raster_grads, sh_grads, gradients);
-			co_await shaders->project_backwards(cam.world_to_camera, cam.intrinsics, cam.limits, gaussians, raster_grads, gradients);
+			co_await shaders->project_backwards(cam.world_to_camera, cam.intrinsics, cam.limits, sun_dir, gaussians, raster_grads, gradients);
 
 			if (epoch < last_modify) {
 				// the paper's statistic: length of d loss / d 2D mean in NDC, which is the
@@ -248,7 +250,7 @@ stamp::task::coroutine<void> gsplat::train::train(shader_store* shaders, databas
 			std::cout << "av grad: " << av_grad << std::endl;
 
 			auto tmp_gaussians = co_await modify_gaussians(gaussians, grad, extent, rng);
-			co_await shaders->reset_alpha(gaussians, 0.002);
+			// co_await shaders->reset_alpha(gaussians, 0.002);
 
 			int before = n;
 			n = (int)(gaussians.size() / sizeof(gaussian));
@@ -337,10 +339,11 @@ void gsplat::train::export_ply(const std::string& out_path, const std::vector<gs
 			<< g.scale.x << " "
 			<< g.scale.y << " "
 			<< g.scale.z << " "
-			<< g.color.color.a << " "
-			<< g.color.color.r << " "
-			<< g.color.color.g << " "
-			<< g.color.color.b << "\n";
+			<< g.color.color_x.a << " "
+			<< g.color.color_x.r << " "
+			<< g.color.color_x.g << " "
+			<< g.color.color_x.b << "\n";
+		// TODO: must redo this for full color info
 	}
 	f_out.close();
 }

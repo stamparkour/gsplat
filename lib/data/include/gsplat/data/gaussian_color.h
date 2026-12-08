@@ -7,13 +7,10 @@ namespace gsplat::data {
 	// Vulkan aligned
 	struct gaussian_color {
 		glm::vec4 color; // r,g,b,a
+		glm::vec4 color_x; // r,g,b,a
+		glm::vec4 color_y; // r,g,b,a
+		glm::vec4 color_z; // r,g,b,a
 		// additional arguments.
-
-		float mag2() {
-			float m = 0;
-			m += glm::dot(color, color);
-			return m;
-		}
 	};
 }
 

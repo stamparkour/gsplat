@@ -12,6 +12,7 @@ RWStructuredBuffer<pixel_state_t> pixel_state; // for the raster backward
 
 struct settings_t {
     float4 background;
+    float4 sun_dir;
     int width;
     int height;
     int gaussian_count;
@@ -29,6 +30,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     if (index >= st.width * st.height) {
         return;
     }
+    float3 sun_dir = st.sun_dir.xyz;
     float2 p = float2(float(index % st.width), float(index / st.width)) + 0.5;
 
     float T = 1.0;
@@ -39,7 +41,7 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
         if (g2.depth <= st.near_plane) {
             continue; // behind the camera
         }
-        float4 rgba = gaussians[g2.source_index].color.color;
+        float4 rgba = calc_color(gaussians[g2.source_index].color, sun_dir);
         float alpha = min(ALPHA_MAX, rgba.a * falloff(p - g2.mean, g2.covariance_inv));
         if (alpha < ALPHA_MIN) {
             continue; // too faint to count

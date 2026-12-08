@@ -38,7 +38,9 @@ void gsplat::train::split_gaussians(std::vector<gaussian>& gaussians, std::span<
 }
 
 void gsplat::train::remove_gaussians(std::vector<gaussian>& gaussians) {
-	std::erase_if(gaussians, [](const gaussian& g) { return g.color.color.a < epsilon_alpha; });
+	std::erase_if(gaussians, [](const gaussian& g) { 
+		return g.color.color.a < epsilon_alpha;
+	});
 }
 
 stamp::task::coroutine<std::vector<gsplat::data::gaussian>> gsplat::train::modify_gaussians(buffer& gaussians, std::span<const float> grad, float scene_extent, std::mt19937& rng) {

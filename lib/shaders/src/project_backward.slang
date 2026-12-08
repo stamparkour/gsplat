@@ -15,10 +15,8 @@ RWStructuredBuffer<gaussian_t> gradients;  // to apply_gradient, summed over ima
 
 struct settings_t {
     camera_t camera;
+    float4 sun_dir;
     int gaussian_count;
-    int pad0;
-    int pad1;
-    int pad2;
 };
 
 StructuredBuffer<settings_t> settings_buffer;
@@ -56,5 +54,9 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     gradients[i].mean += float4(gg.mean, 0.0);
     gradients[i].quaternion += gg.quaternion;
     gradients[i].scale += float4(gg.scale, 0.0);
-    gradients[i].color.color += float4(dc, drho); // plain rgb and opacity, sections 1 and 2
+    float4 col = float4(dc, drho); // plain rgb and opacity, sections 1 and 2
+    gradients[i].color.color += col;
+    gradients[i].color.color_x += col * settings_buffer[0].sun_dir.x;
+    gradients[i].color.color_y += col * settings_buffer[0].sun_dir.y;
+    gradients[i].color.color_z += col * settings_buffer[0].sun_dir.z;
 }

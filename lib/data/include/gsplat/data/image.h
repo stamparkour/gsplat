@@ -16,12 +16,13 @@ namespace gsplat::data {
 	};
 
 	struct image_pose {
-		glm::vec4 position;
-		glm::vec4 quaternion;
-		float fx;
-		float fy;
-		float cx;
-		float cy;
+		glm::vec4 cam_dir{};
+		glm::vec4 position{};
+		glm::vec4 quaternion{};
+		float fx{};
+		float fy{};
+		float cx{};
+		float cy{};
 	};
 
 	// should be standardized to a something like 320x240
