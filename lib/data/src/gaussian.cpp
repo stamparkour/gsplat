@@ -46,9 +46,7 @@ std::vector<gaussian> gsplat::data::gaussian_colmap_txt(const std::string& path_
 		gaus.scale = {default_scale, default_scale, default_scale, 0};
 		glm::vec4 v = {r,g,b, default_opacity};
 		gaus.color.color = v;
-		gaus.color.color_x = {1,0,0,0};
-		gaus.color.color_y = {-1,1,0,0};
-		gaus.color.color_z = {0,0,1,0};
+		gaus.color.color_x = gaus.color.color_y = gaus.color.color_z = {};
 
 		o.push_back(gaus);
 		gaus.mean = {px,py+0.01,pz,0};
